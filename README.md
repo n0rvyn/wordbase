@@ -150,6 +150,7 @@ All endpoints at `/api/*`. Auth via `Authorization: Bearer <api-key>`.
 | `/api/comments/:id/approve` | POST | Yes | Approve comment |
 | `/api/comments/:id/spam` | POST | Yes | Mark spam |
 | `/api/analytics/pageview` | POST | No | Record page view (auto geo-tags visitor country via GeoLite2) |
+| `/api/analytics/article-engagement` | POST | No | Record a qualifying read once using the reading token issued for a published article pageview |
 | `/api/analytics/share` | POST | No | Record a share-button click (`{ path, target }`, target ∈ x/wechat/copy/native) |
 | `/api/analytics/overview` | GET | Yes | Traffic overview |
 | `/api/observability/*` | GET | Yes | Admin panel data — `visits` · `trends` · `top-pages` · `referrers` · `shares` · `regions` · `devices` · `requests` · `system` (all `observability:read`) |

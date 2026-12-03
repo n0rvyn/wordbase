@@ -32,9 +32,23 @@ analyticsRouter.post('/pageview', async (c) => {
     userAgent,
     ipAddress,
     visitorId: normalizeVisitorId(body.visitorId),
+    measureReading: body.measureReading === true && typeof body.path === 'string',
   });
 
-  return c.json({ success: true, id: record.id }, 201);
+  return c.json({
+    success: true, id: record.id,
+    ...(record.readingToken ? { readingToken: record.readingToken } : {}),
+  }, 201);
+});
+
+analyticsRouter.post('/article-engagement', async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const token = body?.readingToken;
+  if (typeof token !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(token)) {
+    return c.json({ error: { code: 'BAD_REQUEST', message: 'A reading token is required' } }, 400);
+  }
+  analyticsService.recordArticleEngagement(token);
+  return c.body(null, 204);
 });
 
 // POST /share - Record a share-button click (public, no auth)

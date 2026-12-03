@@ -2,6 +2,7 @@ import { eq, and, gte, lt, sql } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import {
   posts,
+  articleEngagements,
   pageViews,
   shareEvents,
   redirects,
@@ -19,6 +20,61 @@ import {
 } from '../lib/article-path.js';
 import { reportingWindow, bucketKey, fillBuckets } from '../lib/reporting.js';
 import { cachedSync } from '../lib/ttl-cache.js';
+
+const WEEK_SECONDS = 7 * 86400;
+const FIRST_MONDAY = 4 * 86400;
+
+function weekStart(seconds: number) {
+  return FIRST_MONDAY + Math.floor((seconds - FIRST_MONDAY) / WEEK_SECONDS) * WEEK_SECONDS;
+}
+
+function getReadership(
+  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  window: { from: number; to: number },
+  resolve: ReturnType<typeof articleResolver<{ id: string; slug: string; status: string }>>,
+) {
+  const firstWeek = weekStart(window.from + WEEK_SECONDS - 1);
+  const currentWeek = weekStart(window.to - 1);
+  const { trackingSince } = tx.select({
+    trackingSince: sql<number | null>`min(${pageViews.createdAt})`,
+  }).from(pageViews).where(sql`${pageViews.readingToken} is not null`).get()!;
+  const readersByWeek = new Map<number, Set<string>>();
+  for (const row of tx.select({
+    path: pageViews.path,
+    visitorId: pageViews.visitorId,
+    engagedAt: articleEngagements.createdAt,
+  }).from(articleEngagements)
+    .innerJoin(pageViews, eq(pageViews.id, articleEngagements.pageViewId))
+    .where(and(
+      gte(articleEngagements.createdAt, firstWeek - WEEK_SECONDS),
+      lt(articleEngagements.createdAt, currentWeek),
+      sql`${pageViews.visitorId} is not null`,
+      sql`not ${isBotSql}`,
+    )).all()) {
+    const visitor = row.visitorId?.trim();
+    if (!visitor || resolve(row.path)?.post.status !== 'published') continue;
+    const week = weekStart(row.engagedAt);
+    const readers = readersByWeek.get(week) ?? new Set<string>();
+    readers.add(visitor);
+    readersByWeek.set(week, readers);
+  }
+  const weeks = [];
+  for (let start = firstWeek; start < currentWeek; start += WEEK_SECONDS) {
+    const readers = readersByWeek.get(start) ?? new Set<string>();
+    const previous = readersByWeek.get(start - WEEK_SECONDS);
+    const covered = trackingSince !== null && trackingSince <= start;
+    const priorCovered = trackingSince !== null && trackingSince <= start - WEEK_SECONDS;
+    weeks.push({
+      from: start,
+      to: start + WEEK_SECONDS,
+      readers: covered ? readers.size : null,
+      returningReaders: priorCovered
+        ? [...readers].filter((id) => previous?.has(id)).length
+        : null,
+    });
+  }
+  return { trackingSince, weeks };
+}
 
 function postSnapshot(days: number | undefined, period: string) {
   return cachedSync(`postMetrics:${days ?? 'all'}:${period}`, 60_000, () =>
@@ -173,6 +229,7 @@ function postSnapshot(days: number | undefined, period: string) {
         period,
         window,
         unmatchedArticleViews,
+        readership: days === undefined ? null : getReadership(tx, window, resolve),
         rows: result,
       };
     }),

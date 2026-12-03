@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import { app } from '../app.js';
 import { apiKeys } from '../db/schema.js';
 import { db } from '../db/index.js';
-import { posts, pageViews, redirects, shareEvents } from '../db/schema.js';
+import { articleEngagements, posts, pageViews, redirects, shareEvents } from '../db/schema.js';
 import { getPostObservability } from '../services/post-observability.service.js';
 import {
   getPostPageViews,
@@ -103,6 +103,56 @@ async function seed() {
   ]);
 }
 describe('per-article evidence', () => {
+  it('counts one engagement per instrumented load and deduplicates complete-week browser cohorts', async () => {
+    await seed();
+    const observed = Date.UTC(2026, 10, 4, 12);
+    const firstMonday = Date.UTC(2026, 9, 12);
+    const week = 7 * 86400_000;
+    const clock = vi.mocked(Date.now);
+    const post = (route: string, body: object, userAgent = 'Mozilla/5.0') =>
+      app.request(route, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'User-Agent': userAgent },
+        body: JSON.stringify(body),
+      });
+    const load = (path: string, visitorId?: string, userAgent?: string) =>
+      post('/api/analytics/pageview', { path, visitorId, measureReading: true }, userAgent);
+    const engage = (readingToken: string) => post('/api/analytics/article-engagement', { readingToken });
+    const reading = async (time: number, visitorId?: string, path = '/posts/hello', userAgent?: string) => {
+      clock.mockReturnValue(time);
+      const response = await load(path, visitorId, userAgent);
+      expect(response.status).toBe(201);
+      const { readingToken } = await response.json() as { readingToken: string };
+      expect(readingToken).toBeTypeOf('string');
+      const before = db.select().from(articleEngagements).all().length;
+      expect((await engage(readingToken)).status).toBe(204);
+      expect(db.select().from(articleEngagements).all()).toHaveLength(before);
+      clock.mockReturnValue(time + 15_000);
+      expect((await engage(readingToken)).status).toBe(204);
+      expect((await engage(readingToken)).status).toBe(204);
+    };
+
+    clock.mockReturnValue(firstMonday - 1000);
+    expect(await (await load('/tags/hello')).json()).not.toHaveProperty('readingToken');
+    expect(await (await load('/posts/missing')).json()).not.toHaveProperty('readingToken');
+    expect((await engage('invalid')).status).toBe(400);
+    await load('/posts/hello');
+    await reading(firstMonday, 'reader-a');
+    await reading(firstMonday + 30_000, 'reader-a', '/en/posts/hello-extra');
+    await reading(firstMonday + week, 'reader-a');
+    await reading(firstMonday + week + 30_000, 'reader-b', '/posts/hello-extra');
+    await reading(firstMonday + week + 60_000);
+    await reading(firstMonday + week + 90_000, 'bot', '/posts/hello', 'Googlebot');
+    await reading(firstMonday + 3 * week, 'current-week');
+
+    expect(db.select().from(articleEngagements).all()).toHaveLength(6);
+    clock.mockReturnValue(observed);
+    const { readership } = getPostObservability(31, 'daily');
+    expect(readership?.trackingSince).toBe(firstMonday / 1000 - 1);
+    expect(readership?.weeks.map(({ readers, returningReaders }) => [readers, returningReaders]))
+      .toEqual([[null, null], [1, null], [2, 1], [0, 0]]);
+  });
+
   it('matches exact routes, aliases and encoded slugs, filters bots and UTC boundaries, and retains zero-view posts', async () => {
     await seed();
     const q = getPostObservability(30, 'daily'),

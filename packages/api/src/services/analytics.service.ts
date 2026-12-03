@@ -1,11 +1,12 @@
 import { isBotSql, visitorKeySql, unknownAgentSql, normalizeAnalyticsIp, normalizeAnalyticsAgent } from '../lib/analytics-identity.js';
 export { isBotSql } from '../lib/analytics-identity.js';
-import { articleResolver } from '../lib/article-path.js';
+import { randomUUID } from 'node:crypto';
+import { articleResolver, analyticsPath, articleSlug } from '../lib/article-path.js';
 import { getSinglePostMetrics } from './post-observability.service.js';
 import { reportingWindow, PERIOD_DAYS, fillBuckets } from '../lib/reporting.js';
 import { eq, desc, sql, and, gte, lt } from 'drizzle-orm';
 import { db } from '../db/index.js';
-import { pageViews, posts, postTags, tags, shareEvents, redirects, pages } from '../db/schema.js';
+import { articleEngagements, pageViews, posts, postTags, tags, shareEvents, redirects, pages } from '../db/schema.js';
 import { hashIp } from '../lib/hash-ip.js';
 import { lookupCountry } from '../lib/geoip.js';
 import { cached } from '../lib/ttl-cache.js';
@@ -34,6 +35,7 @@ export interface RecordPageViewInput {
   userAgent?: string;
   ipAddress?: string;
   visitorId?: string | null;
+  measureReading?: boolean;
 }
 
 function getTodayStart(): number { return reportingWindow(1).from; }
@@ -41,6 +43,9 @@ function getTodayStart(): number { return reportingWindow(1).from; }
 export async function recordPageView(input: RecordPageViewInput) {
   const now = Math.floor(Date.now() / 1000);
   const ip = normalizeAnalyticsIp(input.ipAddress);
+  const slug = input.measureReading ? articleSlug(analyticsPath(input.path) ?? '') : null;
+  const publishedArticle = slug && db.select({ id: posts.id }).from(posts)
+    .where(and(eq(posts.slug, slug), eq(posts.status, 'published'))).get();
   const [record] = await db.insert(pageViews).values({
     path: input.path,
     referrer: input.referrer ?? null,
@@ -48,9 +53,23 @@ export async function recordPageView(input: RecordPageViewInput) {
     ipHash: ip ? hashIp(ip) : null,
     country: lookupCountry(ip), // null if no GeoIP DB; raw IP never stored
     visitorId: input.visitorId ?? null,
+    readingToken: publishedArticle ? randomUUID() : null,
     createdAt: now,
   }).returning();
   return record;
+}
+
+export function recordArticleEngagement(readingToken: string) {
+  const now = Math.floor(Date.now() / 1000);
+  db.insert(articleEngagements).select(
+    db.select({ pageViewId: pageViews.id, createdAt: sql<number>`${now}`.as('created_at') })
+      .from(pageViews)
+      .where(and(
+        eq(pageViews.readingToken, readingToken),
+        sql`${pageViews.createdAt} <= ${now - 15}`,
+        sql`not ${isBotSql}`,
+      )),
+  ).onConflictDoNothing().run();
 }
 
 export async function getTotalPageViews() {

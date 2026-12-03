@@ -45,7 +45,7 @@ const shareUrl = new URL(lhref(`/posts/${post.slug}`), Astro.site).href;
       <div class="article-eyebrow">{firstCat && <span>{firstCat} · </span>}{post.publishedAt && <time datetime={new Date(post.publishedAt * 1000).toISOString()}>{formatMonoDate(post.publishedAt)}</time>}</div>
       <h1>{post.title}</h1>
 
-      <div class="prose" set:html={html} />
+      <div class="prose" data-article-reading set:html={html} />
       <div class="endmark">◆</div>
 
       <div class="author-card">

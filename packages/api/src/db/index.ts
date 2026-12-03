@@ -136,6 +136,12 @@ export function initializeDatabase() {
     CREATE INDEX IF NOT EXISTS ix_page_views_created ON page_views(created_at);
     CREATE INDEX IF NOT EXISTS ix_page_views_path ON page_views(path);
 
+    CREATE TABLE IF NOT EXISTS article_engagements (
+      page_view_id INTEGER PRIMARY KEY REFERENCES page_views(id) ON DELETE CASCADE,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS ix_article_engagements_created ON article_engagements(created_at);
+
     CREATE TABLE IF NOT EXISTS request_metrics (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       method TEXT NOT NULL,
@@ -332,6 +338,10 @@ export function initializeDatabase() {
   if (!pageViewCols.has('visitor_id')) {
     sqlite.exec('ALTER TABLE page_views ADD COLUMN visitor_id TEXT;');
   }
+  if (!pageViewCols.has('reading_token')) {
+    sqlite.exec('ALTER TABLE page_views ADD COLUMN reading_token TEXT;');
+  }
+  sqlite.exec('CREATE UNIQUE INDEX IF NOT EXISTS page_views_reading_token_unique ON page_views(reading_token)');
 
   // country is added by the ALTER above on legacy DBs; index it only now that the
   // column is guaranteed to exist (a CREATE INDEX on it inside the main exec above

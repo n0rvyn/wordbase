@@ -1336,6 +1336,141 @@
   }
 }
 /* Article activity pairs a bounded selector with one article's evidence. */
+.post-readership {
+  --reading-accent: var(--accent);
+  --reading-returning: #4b927b;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  padding: clamp(14px, 2vw, 24px);
+  margin-bottom: 22px;
+}
+.post-readership > header,
+.post-readership-chart figcaption {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.post-readership h3,
+.post-readership-chart figcaption strong {
+  margin-right: auto;
+}
+.post-readership h3 {
+  font-size: 18px;
+  font-weight: 650;
+}
+.post-readership > header span,
+.post-readership small,
+.post-readership-chart figcaption span,
+.post-readership-dates,
+.post-readership-scale {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.post-readership-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+.post-readership-metrics > div {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+.post-readership-metrics span {
+  display: block;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.post-readership-metrics strong {
+  display: inline-block;
+  margin: 2px 10px 0 0;
+  font-size: 28px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.post-readership-chart {
+  margin-top: 18px;
+}
+.post-readership-chart figcaption {
+  font-size: 13px;
+}
+.post-readership-chart figcaption i {
+  display: inline-block;
+  width: 12px;
+  height: 2px;
+  margin-right: 6px;
+  vertical-align: middle;
+  background: var(--reading-accent);
+}
+.post-readership-chart figcaption span:last-child i {
+  background: var(--reading-returning);
+}
+.post-readership-plot {
+  position: relative;
+  padding-left: 36px;
+}
+.post-readership-drawing {
+  position: relative;
+}
+.post-readership-point {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: var(--reading-accent);
+}
+.post-readership-point.returningReaders {
+  background: var(--reading-returning);
+}
+.post-readership-chart svg {
+  display: block;
+  width: 100%;
+  height: clamp(118px, 15vw, 176px);
+  overflow: visible;
+}
+.post-readership-chart .reading-grid {
+  stroke: var(--line);
+}
+.post-readership-chart .readers {
+  stroke: var(--reading-accent);
+}
+.post-readership-chart .returningReaders {
+  stroke: var(--reading-returning);
+}
+.post-readership-chart polyline {
+  stroke-width: 2px;
+}
+.post-readership-scale span {
+  position: absolute;
+  right: calc(100% - 32px);
+  transform: translateY(-50%);
+}
+.post-readership-dates {
+  display: flex;
+  justify-content: space-between;
+  padding-left: 36px;
+}
+.post-readership-dates span:only-child {
+  margin-inline: auto;
+}
+.post-readership-definition {
+  margin-top: 12px;
+}
+.post-readership-definition summary {
+  cursor: pointer;
+}
+.post-readership-definition p {
+  margin-top: 6px;
+}
+@media (max-width: 480px) {
+  .post-readership-metrics small {
+    display: block;
+  }
+}
 .post-observe-context {
   margin-bottom: 18px;
 }

@@ -106,6 +106,7 @@ export const pageViews = sqliteTable('page_views', {
   ipHash: text('ip_hash'),
   country: text('country'), // ISO-3166-1 alpha-2, geo-looked-up at ingest; null if no GeoIP DB
   visitorId: text('visitor_id'), // client-minted persistent anonymous browser id; null for pre-migration rows
+  readingToken: text('reading_token').unique(),
   createdAt: integer('created_at').notNull(),
 }, (t) => ({
   // ORM-parity mirror of the indexes created in db/index.ts:initializeDatabase().
@@ -114,6 +115,13 @@ export const pageViews = sqliteTable('page_views', {
   createdIdx: index('ix_page_views_created').on(t.createdAt),
   pathIdx: index('ix_page_views_path').on(t.path),
   countryIdx: index('ix_page_views_country').on(t.country),
+}));
+
+export const articleEngagements = sqliteTable('article_engagements', {
+  pageViewId: integer('page_view_id').primaryKey().references(() => pageViews.id, { onDelete: 'cascade' }),
+  createdAt: integer('created_at').notNull(),
+}, (t) => ({
+  createdIdx: index('ix_article_engagements_created').on(t.createdAt),
 }));
 
 // request_metrics table — one row per server-side request (Stage B observability).

@@ -447,6 +447,8 @@ const ogLocaleAlt = en ? 'zh_CN' : 'en_US';
          separate layout (AdminLayout), so backend traffic is excluded by design.
          Fire-and-forget: failures must never affect the page. -->
     <script>
+      import { trackArticleReading } from '../lib/article-reading';
+
       const apiUrl = document.body.dataset.apiUrl;
       if (apiUrl) {
         // Persistent anonymous browser id → real unique-visitor counts. Stored once
@@ -464,16 +466,20 @@ const ogLocaleAlt = en ? 'zh_CN' : 'en_US';
         } catch (_) {
           vid = undefined;
         }
-        fetch(`${apiUrl}/api/analytics/pageview`, {
+        const article = document.querySelector('[data-article-reading]');
+        const pageview = fetch(`${apiUrl}/api/analytics/pageview`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             path: location.pathname,
             referrer: document.referrer || undefined,
             visitorId: vid || undefined,
+            ...(article ? { measureReading: true } : {}),
           }),
           keepalive: true,
-        }).catch(() => {});
+        });
+        if (article) trackArticleReading(article, pageview, apiUrl);
+        else void pageview.catch(() => {});
       }
     </script>
   </body>

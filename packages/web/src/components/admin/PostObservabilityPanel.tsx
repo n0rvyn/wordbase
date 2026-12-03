@@ -28,7 +28,14 @@ export interface PostMeasurements {
   period: string;
   window: { from: number; to: number };
   unmatchedArticleViews: number;
+  readership?: { trackingSince: number | null; weeks: ReadingWeek[] } | null;
   rows: ArticleMeasurement[];
+}
+interface ReadingWeek {
+  from: number;
+  to: number;
+  readers: number | null;
+  returningReaders: number | null;
 }
 const n = (value: number) => value.toLocaleString();
 const when = (seconds: number | null) =>
@@ -70,6 +77,7 @@ export default function PostObservabilityPanel({
   const viewed = data.rows.filter((p) => p.views > 0).length;
   return (
     <div class="post-observe">
+      {data.readership && <ArticleReadership data={data.readership} />}
       <div class="post-observe-context">
         <p>
           <strong>{data.days} UTC days</strong> · {when(data.window.from)} →{' '}
@@ -325,6 +333,110 @@ export default function PostObservabilityPanel({
         )}
       </div>
     </div>
+  );
+}
+
+const weekDate = new Intl.DateTimeFormat('en', {
+  month: 'short', day: 'numeric', timeZone: 'UTC',
+});
+const weekLabel = (week: ReadingWeek) => weekDate.formatRange(
+  new Date(week.from * 1000), new Date((week.to - 86400) * 1000),
+);
+
+function ArticleReadership({ data }: { data: NonNullable<PostMeasurements['readership']> }) {
+  const { weeks, trackingSince } = data;
+  const latest = weeks.at(-1);
+  const previous = weeks.at(-2);
+  const collected = weeks.filter((week) => week.readers !== null);
+  return (
+    <section class="post-readership" aria-labelledby="article-readership-heading">
+      <header>
+        <h3 id="article-readership-heading">Article readership</h3>
+        <span>{latest ? `${weekLabel(latest)} · UTC` : 'Complete UTC weeks'}</span>
+      </header>
+      {!latest ? (
+        <p class="post-observe-note">Choose a date range that includes a complete Monday–Sunday UTC week.</p>
+      ) : (
+        <>
+          <div class="post-readership-metrics">
+            <ReadingMetric label="Engaged reader browsers" value={latest.readers} previous={previous?.readers} />
+            <ReadingMetric label="Returning reader browsers" value={latest.returningReaders} previous={previous?.returningReaders} />
+          </div>
+          {collected.length > 0 ? (
+            <ReadingTrend weeks={weeks} />
+          ) : (
+            <p class="post-observe-note">
+              {trackingSince === null
+                ? 'Reading data has not been collected yet.'
+                : `No full week of reading data in this range. Collection began ${when(trackingSince)}.`}
+            </p>
+          )}
+        </>
+      )}
+      <details class="post-readership-definition post-observe-note">
+        <summary>How readership is measured</summary>
+        <p>Reading requires 15 seconds with the article body visible in a focused tab and a reading interaction. Each browser ID counts once per week. Returning browsers qualified in both that week and the previous week. Weeks without full coverage are unavailable.</p>
+      </details>
+    </section>
+  );
+}
+
+function ReadingMetric({ label, value, previous }: { label: string; value: number | null; previous?: number | null }) {
+  const change = value !== null && previous != null && previous > 0
+    ? (value - previous) / previous : null;
+  return (
+    <div>
+      <span>{label}</span>
+      <strong>{value === null ? '—' : n(value)}</strong>
+      {change !== null && (
+        <small>{new Intl.NumberFormat('en', { style: 'percent', signDisplay: 'exceptZero' }).format(change)} vs prior week</small>
+      )}
+      {value === null && <small>Awaiting full-week data</small>}
+    </div>
+  );
+}
+
+function ReadingTrend({ weeks }: { weeks: ReadingWeek[] }) {
+  const highest = Math.max(1, ...weeks.map((week) => week.readers ?? 0));
+  const step = Math.max(1, Math.ceil(highest / 3));
+  const x = (index: number) => weeks.length === 1 ? 51 : 7 + 88 * index / (weeks.length - 1);
+  const y = (count: number) => 84 - 74 * count / (3 * step);
+  const series = (['readers', 'returningReaders'] as const).map((name) => ({
+    name,
+    points: weeks.flatMap((week, i) => {
+      const value = week[name];
+      return value === null ? [] : [{ x: x(i), y: y(value) }];
+    }),
+  }));
+  return (
+    <figure class="post-readership-chart">
+      <figcaption><strong>Weekly trend</strong><span><i />Engaged</span><span><i />Returning</span></figcaption>
+      <div class="post-readership-plot">
+        <div class="post-readership-drawing">
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img"
+            aria-label={weeks.map((w) => `${weekLabel(w)}: ${w.readers ?? 'unavailable'} engaged, ${w.returningReaders ?? 'unavailable'} returning`).join('. ')}>
+            {[0, step, 2 * step, 3 * step].map((tick) => (
+              <line key={tick} x1="7" x2="95" y1={y(tick)} y2={y(tick)} class="reading-grid" vectorEffect="non-scaling-stroke" />
+            ))}
+            {series.map(({ name, points }) => (
+              <polyline key={name} class={name} points={points.map((p) => `${p.x},${p.y}`).join(' ')}
+                fill="none" vectorEffect="non-scaling-stroke" />
+            ))}
+          </svg>
+          {series.flatMap(({ name, points }) => points.map((point) => (
+            <i key={`${name}-${point.x}`} class={`post-readership-point ${name}`} aria-hidden="true"
+              style={{ left: `${point.x}%`, top: `${point.y}%` }} />
+          )))}
+        </div>
+        <div class="post-readership-scale" aria-hidden="true">
+          {[3 * step, 2 * step, step, 0].map((tick) => <span key={tick} style={{ top: `${y(tick)}%` }}>{n(tick)}</span>)}
+        </div>
+      </div>
+      <div class="post-readership-dates">
+        {weeks.length > 1 && <span>{weekLabel(weeks[0])}</span>}
+        <span>{weekLabel(weeks.at(-1)!)}</span>
+      </div>
+    </figure>
   );
 }
 function ArticleActivity({
