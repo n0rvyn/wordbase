@@ -1,6 +1,10 @@
 # Changelog
 
-## v1.12.5 (2026-11-06)
+## v1.13.0 (2026-12-03)
+
+### Features
+
+- feat(analytics): measure article readership and weekly return (bb06c7a)
 
 ### Bug Fixes
 
