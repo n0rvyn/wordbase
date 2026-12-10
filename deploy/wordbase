@@ -1,7 +1,5 @@
-# Production Caddy config: WordBase serves the apex norvyn.com
-# (WordPress decommissioned 2026-05-30). blog.norvyn.com 301-redirects to apex.
-# Deployed to /etc/caddy/sites.v2/wordbase by deploy/setup.sh.
-norvyn.com {
+# WordBase serves julian.cafe. The production Caddy config is owner-managed.
+julian.cafe {
     tls norvyn@norvyn.com
     encode gzip
 
@@ -70,8 +68,39 @@ norvyn.com {
     }
 }
 
-# Old blog subdomain → apex (keep existing links working)
+# Old blog subdomain → canonical site
 blog.norvyn.com {
     tls norvyn@norvyn.com
-    redir https://norvyn.com{uri} permanent
+    redir https://julian.cafe{uri} permanent
+}
+
+# Keep existing API clients, media links, and feed subscriptions working.
+norvyn.com {
+    tls norvyn@norvyn.com
+    encode gzip
+
+    handle /api/* {
+        reverse_proxy localhost:4100
+    }
+
+    handle /uploads/* {
+        root * /var/www/wordbase/packages/api/data/uploads
+        uri strip_prefix /uploads
+        file_server
+    }
+
+    handle /rss.xml {
+        root * /var/www/wordbase/packages/web/dist
+        file_server
+    }
+
+    handle {
+        redir https://julian.cafe{uri} permanent
+    }
+
+    header {
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "SAMEORIGIN"
+        Referrer-Policy "strict-origin-when-cross-origin"
+    }
 }

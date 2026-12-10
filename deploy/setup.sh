@@ -219,14 +219,22 @@ WATCHER_ACTIVE=1
 # 10. Check owner-managed Caddy config; hand off any difference.
 echo "[10/10] Checking owner-managed Caddy configuration..."
 CADDY_SITE=${WORDBASE_CADDY_SITE:-/etc/caddy/sites.v2/wordbase}
-if cmp -s "$ROOT/deploy/wordbase" "$CADDY_SITE"; then
+# Use the same input name so Caddy generates the same file-server hide paths.
+adapt_caddy_config() (
+    cd "$(dirname -- "$1")" && caddy adapt --adapter caddyfile --config - < "$(basename -- "$1")"
+)
+if ! expected_caddy=$(adapt_caddy_config "$ROOT/deploy/wordbase") ||
+   ! installed_caddy=$(adapt_caddy_config "$CADDY_SITE"); then
+    echo 'Unable to compare Caddy configurations. Owner review is required.' >&2
+    exit 1
+fi
+if [[ "$expected_caddy" == "$installed_caddy" ]]; then
     echo 'Wordbase Caddy configuration unchanged; shared Caddy is not restarted.'
 else
     echo 'Caddy configuration differs. Owner review and manual application are required; no Caddy files or services changed.' >&2
     echo 'After reviewing the config difference, the owner can run:' >&2
     printf '  sudo cp %q %q\n' "$ROOT/deploy/wordbase" "$CADDY_SITE" >&2
     echo '  sudo ln -sf wordbase /etc/caddy/sites.v2/wordbase.enable' >&2
-    echo '  sudo systemctl restart caddy' >&2
     exit 1
 fi
 
@@ -252,4 +260,4 @@ ls -Z "$ROOT/packages/web/dist/index.html" 2>/dev/null | awk '{print "  dist:   
 ls -Z "$ROOT/packages/api/data/blog.db" 2>/dev/null | awk '{print "  data:    "$1}'
 echo ""
 echo "=== Deployment complete ==="
-echo "Visit: https://norvyn.com"
+printf 'Visit: %s\n' "$(node -p 'require(process.argv[1]).canonical' "$ROOT/content/site-origin.json")"
