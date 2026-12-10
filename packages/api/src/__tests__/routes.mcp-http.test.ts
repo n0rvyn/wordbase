@@ -5,6 +5,7 @@ import { db } from '../db/index.js';
 import { apiKeys } from '../db/schema.js';
 import { sessions, evictSessions, SESSION_TTL_MS, SESSION_MAX } from '../mcp/http.js';
 import { TOOL_SCOPES } from '../mcp/tools.js';
+import { createPost } from '../services/post.service.js';
 
 const { app } = await import('../app.js');
 
@@ -94,6 +95,31 @@ describe('MCP-over-HTTP route (/api/mcp)', () => {
     expect(res.headers.get('mcp-session-id')).toBeTruthy();
     const json = (await res.json()) as { result?: { serverInfo?: { name?: string } } };
     expect(json.result?.serverInfo?.name).toBe('wordbase-blog');
+  });
+
+  it('returns a tool error when a post has already been deleted', async () => {
+    const post = await createPost({ title: 'MCP delete fixture', content: 'x', status: 'draft' });
+    const sid = await openSession(KEYS.full);
+
+    async function deletePost(id: number) {
+      const res = await app.request('/api/mcp', {
+        method: 'POST',
+        headers: headers(KEYS.full, sid),
+        body: JSON.stringify({
+          jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'post_delete', arguments: { id: post.id } },
+        }),
+      });
+      expect(res.status).toBe(200);
+      return (await res.json() as { result?: unknown }).result;
+    }
+
+    expect(await deletePost(10)).toEqual({
+      content: [{ type: 'text', text: JSON.stringify({ success: true, id: post.id }) }],
+    });
+    expect(await deletePost(11)).toEqual({
+      content: [{ type: 'text', text: 'Post not found' }],
+      isError: true,
+    });
   });
 
   it('lists exactly the TOOL_SCOPES-registered tools on the established session', async () => {

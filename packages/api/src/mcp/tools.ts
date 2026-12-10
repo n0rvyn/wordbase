@@ -494,10 +494,9 @@ export function registerTools(realServer: any, permissions: string[] = ['*']) {
     { id: { type: 'string', required: true, description: 'Post ID.' } },
     async (args: Record<string, unknown>) => {
       const id = args.id as string;
-      const before = await postService.getPost(id);
-      if (!before) return { content: [{ type: 'text' as const, text: 'Post not found' }], isError: true };
       const deleted = await postService.deletePost(id);
-      if (before.status === 'published') buildService.triggerBuild();
+      if (!deleted) return { content: [{ type: 'text' as const, text: 'Post not found' }], isError: true };
+      if (deleted.status === 'published') buildService.triggerBuild();
       return { content: [{ type: 'text' as const, text: JSON.stringify({ success: true, id }) }] };
     },
     {

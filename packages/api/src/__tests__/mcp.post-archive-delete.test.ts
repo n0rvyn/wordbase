@@ -134,6 +134,19 @@ describe('post_delete MCP tool — behavior', () => {
     expect(triggerBuildSpy).not.toHaveBeenCalled();
   });
 
+  it('reports a single success and rebuild when two calls delete the same published post', async () => {
+    const post = await createPost({ title: 'Live', content: 'x', status: 'published' });
+    const handler = server.getHandler('post_delete')!;
+
+    const results = await Promise.all([handler({ id: post.id }), handler({ id: post.id })]);
+
+    expect(results).toEqual(expect.arrayContaining([
+      { content: [{ type: 'text', text: JSON.stringify({ success: true, id: post.id }) }] },
+      { content: [{ type: 'text', text: 'Post not found' }], isError: true },
+    ]));
+    expect(triggerBuildSpy).toHaveBeenCalledTimes(1);
+  });
+
   it('not-found id returns isError and skips build', async () => {
     const handler = server.getHandler('post_delete')!;
     const result = await handler({ id: 'nope-does-not-exist' }) as { isError?: boolean };
