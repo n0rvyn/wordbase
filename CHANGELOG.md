@@ -1,6 +1,10 @@
 # Changelog
 
-## v1.13.0 (2026-12-03)
+## v1.13.1 (2026-12-10)
+
+### Bug Fixes
+
+- fix(mcp): report unsuccessful post deletions (4af5323)
 
 ### Features
 
