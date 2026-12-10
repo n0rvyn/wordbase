@@ -1,6 +1,10 @@
 # Changelog
 
-## v1.13.1 (2026-12-10)
+## v1.13.2 (2026-12-10)
+
+### Bug Fixes
+
+- fix(deploy): align Caddy template with Julian.Cafe (93a54c9)
 
 ### Bug Fixes
 
