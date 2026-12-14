@@ -7,6 +7,7 @@ Description=Watch for WordBase rebuild requests from the API
 # (PathChanged on a single file proved unreliable on this systemd; PathExists
 # keys on create/delete of the parent dir entry, which fires reliably.)
 PathExists=/var/www/wordbase/packages/api/data/.rebuild-request
+PathExists=/var/www/wordbase/packages/api/data/.theme-request
 Unit=wordbase-rebuild.service
 
 [Install]

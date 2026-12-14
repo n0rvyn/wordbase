@@ -2,6 +2,14 @@
 set -euo pipefail
 
 umask 077
+if [[ "${1:-}" = --themes ]]; then
+    [[ $# = 3 && "$2" =~ ^[0-9a-f]{40}$ && "$3" =~ ^[0-9a-f]{40}$ ]] || exit 2
+    export PATH=/opt/wordbase/bin:/opt/wordbase/runtime/node-v24.22.2-linux-x64/bin:$PATH
+    cd "${WORDBASE_RELEASE_ROOT:-/var/www/wordbase}"
+    git fetch origin main
+    [[ $(git rev-parse origin/main) = "$3" && $(git rev-parse HEAD) = "$2" ]] || exit 1
+    exec bash <(git show "$3:deploy/install-themes.sh") "$2" "$3"
+fi
 if [[ "${1:-}" = --domain-cutover ]]; then
     [[ $# = 3 && "$2" =~ ^[0-9a-f]{40}$ && "$3" =~ ^[0-9a-f]{40}$ ]] || exit 2
     export PATH=/opt/wordbase/bin:/opt/wordbase/runtime/node-v24.22.2-linux-x64/bin:$PATH

@@ -1,4 +1,5 @@
 ---
+import Lead from '@design/Lead.astro';
 import { stripMarkdown, type Post } from '../../lib/api';
 import { groupByYear, type WritingIndexData } from '../../lib/writing';
 import { enHref, type Locale } from '../../lib/locale';
@@ -14,10 +15,12 @@ const archive = groupByYear(posts);
 const day = (timestamp: number | null) => timestamp ? String(new Date(timestamp * 1000).getUTCDate()).padStart(2, '0') : '—';
 const month = (timestamp: number | null) => timestamp ? new Date(timestamp * 1000).toISOString().slice(0,7).replace('-', '.') : '';
 ---
+<Lead kind="writing" count={posts.length}>
 <header class="journal-hero wrap">
   <div class="universe-eyebrow"><span>01 / THE JOURNAL</span></div>
   <div class="journal-heading"><div><p class="journal-kicker"><T zh="观察 · 制作 · 反思" en="Observe · make · reflect" /></p><h1><T zh="留一点，给思考。" en="A little room for thought." /></h1></div><div><p><T zh="开发中的取舍，生活里的观察。" en="Tradeoffs in making. Observations from living." /></p><a href="/rss.xml"><T zh="订阅 RSS" en="Subscribe via RSS" /> ↗</a></div></div>
 </header>
+</Lead>
 {featured.length > 0 && <section class="journal-featured wrap" aria-label={locale === 'en' ? 'Recent writing' : '最近的文章'}>
   {featured.map((post,index) => <a class:list={['journal-feature', { 'journal-feature-main': index === 0 }]} href={lhref(`/posts/${post.slug}`)}>
     <div class="journal-feature-meta"><span>{catNameById.get(post.id) || (locale === 'en' ? 'Essay' : '随笔')}</span><time datetime={post.publishedAt ? new Date(post.publishedAt * 1000).toISOString() : undefined}>{month(post.publishedAt)}{post.publishedAt ? `.${day(post.publishedAt)}` : ''}</time></div>

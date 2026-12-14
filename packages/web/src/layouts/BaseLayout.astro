@@ -2,6 +2,8 @@
 import '../styles/tokens.css';
 import '../styles/public.css';
 import '../styles/design-study.css';
+import Frame from '@design/Frame.astro';
+import design from '@design/theme.json';
 import { buildWebSiteLd, buildOrganizationLd } from '../lib/jsonld.js';
 import { getSiteIdentity } from '../lib/api';
 import { hreflangAlternates, stripEn, publicPathname } from '../lib/locale';
@@ -98,7 +100,7 @@ const ogLocale = en ? 'en_US' : 'zh_CN';
 const ogLocaleAlt = en ? 'zh_CN' : 'en_US';
 ---
 
-<html prefix="og: https://ogp.me/ns#" data-public="true" lang={en ? 'en' : 'zh-CN'} data-theme="light" data-lang={en ? 'en' : undefined} data-has-en-twin={(hasEnTwin && !en) ? 'true' : undefined} data-title-en={fullTitleEn || undefined}>
+<html prefix="og: https://ogp.me/ns#" data-public="true" data-site-theme={design.id} lang={en ? 'en' : 'zh-CN'} data-theme="light" data-lang={en ? 'en' : undefined} data-has-en-twin={(hasEnTwin && !en) ? 'true' : undefined} data-title-en={fullTitleEn || undefined}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -250,6 +252,7 @@ const ogLocaleAlt = en ? 'zh_CN' : 'en_US';
       </div>
     </nav>
 
+    <Frame path={path} locale={locale}>
     <main id="main" tabindex="-1">
       <slot />
     </main>
@@ -290,6 +293,7 @@ const ogLocaleAlt = en ? 'zh_CN' : 'en_US';
         <div class="study-footer-bottom"><small class="study-copyright">© {new Date().getFullYear()} {siteTitle}</small><small>{copy.footerNote}</small></div>
       </div>
     </footer>
+    </Frame>
 
     <!-- Theme + language toggle + nav scroll border. Bundled module so it can
          reuse the tested persistence helpers in src/lib/theme.ts and the

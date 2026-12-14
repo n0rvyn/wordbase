@@ -154,6 +154,8 @@ All endpoints at `/api/*`. Auth via `Authorization: Bearer <api-key>`.
 | `/api/analytics/share` | POST | No | Record a share-button click (`{ path, target }`, target ∈ x/wechat/copy/native) |
 | `/api/analytics/overview` | GET | Yes | Traffic overview |
 | `/api/observability/*` | GET | Yes | Admin panel data — `visits` · `trends` · `top-pages` · `referrers` · `shares` · `regions` · `devices` · `requests` · `system` (all `observability:read`) |
+| `/api/settings/themes` | GET/POST | Yes | [List themes or request a preview or activation](docs/themes.md) |
+| `/api/settings/themes/preview` | GET | Yes | Private preview page by job ID and path |
 | `/api/settings` | GET/PUT | Yes | Site settings |
 | `/api/build/trigger` | POST | Yes | Trigger Astro rebuild |
 | `/api/build/status` | GET | Yes | Build status |
@@ -167,7 +169,7 @@ App content is maintained by hand. The existing sync endpoints, including webhoo
 
 ## MCP Server
 
-70 tools for AI-powered content management (posts · taxonomy · media · comments · analytics · podcast · apps · companion pages · settings · observability · i18n) via the MCP stdio protocol. An MCP client discovers the full, authoritative tool list at runtime via `tools/list`; the tables below mirror it for quick reference.
+72 tools for AI-powered content management (posts · taxonomy · media · comments · analytics · podcast · apps · companion pages · settings · observability · i18n) via the MCP stdio protocol. An MCP client discovers the full, authoritative tool list at runtime via `tools/list`; the tables below mirror it for quick reference.
 
 ### Setup (Claude Desktop)
 
@@ -317,6 +319,8 @@ A companion page has one authored source (Chinese) at `/{slug}`. The `/en/{slug}
 
 | Tool | Description |
 |------|------------|
+| `settings_get_themes` | Read installed, active and previous themes and current job |
+| `settings_request_theme` | Queue preview or activation, then check completion |
 | `settings_get_site` | Get site identity (title/description/author/email/github) |
 | `settings_update_site` | Update site identity fields (rebuilds — site identity feeds every page's meta) |
 

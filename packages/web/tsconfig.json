@@ -3,6 +3,7 @@
   "exclude": ["dist", "node_modules"],
   "compilerOptions": {
     "strictNullChecks": true,
+    "paths": { "@design/*": ["./src/themes/classic/*"] },
     "jsx": "react-jsx",
     "jsxImportSource": "preact"
   }

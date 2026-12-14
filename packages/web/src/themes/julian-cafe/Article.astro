@@ -1,0 +1,37 @@
+---
+import book from './writing.svg?raw';
+import T from '../../components/T.astro';
+import ShareButtons from '../../components/ShareButtons.astro';
+import type { Post } from '../../lib/api';
+import type { TocEntry } from '../../lib/article';
+interface Props {post:Post; toc:TocEntry[]; readTime:number; shareUrl:string; firstCat:string}
+const {post,toc,readTime,shareUrl,firstCat}=Astro.props;
+const series=post.title.match(/^(开发日志\s*\d+|Dev(?:elopment)? Log\s*\d+)\s*[:：]\s*(.+)$/i);
+---
+<div class="cafe-side cafe-index">
+  <slot name="back" />
+  <div class="cafe-meta">
+    {(series || firstCat) && <span>{series?.[1] || firstCat}</span>}
+    {post.publishedAt && <time>{new Date(post.publishedAt*1000).toISOString().slice(0,10).replaceAll('-','.')}</time>}
+    <T zh={`约 ${readTime} 分钟`} en={`${readTime} min`} />
+  </div>
+  <h1>{series?.[2] || post.title}</h1>
+  {toc.length>0 && <details open class="cafe-toc">
+    <summary><T k="post.toc"/></summary>
+    <nav class="toc">{toc.map((entry,i)=><a class:list={{sub:entry.level===3}} href={'#'+entry.id}><small>{String(i+1).padStart(2,'0')}</small>{entry.text}</a>)}</nav>
+  </details>}
+  <ShareButtons title={post.title} url={shareUrl}/>
+  <div class="cafe-art" aria-hidden="true" set:html={book} />
+</div>
+<slot />
+<slot name="comments" />
+<script>
+  const menu=document.querySelector<HTMLDetailsElement>('.cafe-toc');
+  if(menu){
+    const small=matchMedia('(max-width:1000px)');
+    const fit=()=>{menu.open=!small.matches};
+    fit();
+    small.addEventListener('change',fit);
+    menu.querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>{if(small.matches)menu.open=false}));
+  }
+</script>

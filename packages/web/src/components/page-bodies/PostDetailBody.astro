@@ -7,6 +7,8 @@
 // scoped layout styles. Locale prefixes the prev/next + share URLs with /en.
 // prev/next titles use the source (zh) titles — categories/adjacent titles are
 // not localized, matching the prior behavior.
+import { outline, inlineTitle } from '@design/outline';
+import Article from '@design/Article.astro';
 import ShareButtons from '../ShareButtons.astro';
 import CommentSection from '../CommentSection.astro';
 import { type Post } from '../../lib/api';
@@ -30,7 +32,8 @@ interface Props {
   slugTitle: Record<string, string>;
 }
 
-const { locale, post, readTime, html, toc, newer, older, firstCat, slugTitle } = Astro.props;
+const { locale, post, readTime, newer, older, firstCat, slugTitle } = Astro.props;
+const {html,toc}=outline(post.slug, Astro.props.html, Astro.props.toc);
 const lhref = (p: string) => (locale === 'en' ? enHref(p) : p);
 const shareUrl = new URL(lhref(`/posts/${post.slug}`), Astro.site).href;
 ---
@@ -38,12 +41,16 @@ const shareUrl = new URL(lhref(`/posts/${post.slug}`), Astro.site).href;
 {/* Progress bar (owned by this page, fixed at top) */}
 <div class="progress" id="progress"></div>
 
-<div class="art-wrap"><a class="article-back" href={lhref('/writing')}><T zh="← 返回博客" en="← Back to writing" /></a>
-  <div class="article-flow">
+<div class="art-wrap">
+  <Article {...Astro.props} toc={toc} shareUrl={shareUrl}>
+    <a slot="back" class="article-back" href={lhref('/writing')}><T zh="← 返回博客" en="← Back to writing" /></a>
+
     {/* Article body */}
     <article class="reading">
+      {inlineTitle && <>
       <div class="article-eyebrow">{firstCat && <span>{firstCat} · </span>}{post.publishedAt && <time datetime={new Date(post.publishedAt * 1000).toISOString()}>{formatMonoDate(post.publishedAt)}</time>}</div>
       <h1>{post.title}</h1>
+      </>}
 
       <div class="prose" data-article-reading set:html={html} />
       <div class="endmark">◆</div>
@@ -74,7 +81,7 @@ const shareUrl = new URL(lhref(`/posts/${post.slug}`), Astro.site).href;
       )}
     </article>
 
-    <details class="article-tools"><summary><T zh="目录与分享" en="Contents and sharing" /></summary>
+    <details slot="tools" class="article-tools"><summary><T zh="目录与分享" en="Contents and sharing" /></summary>
       <div class="article-tools-body">
       <div class="article-meta">
         {post.publishedAt && (
@@ -115,8 +122,8 @@ const shareUrl = new URL(lhref(`/posts/${post.slug}`), Astro.site).href;
     </details>
 
 
-    <CommentSection postId={post.id} />
-  </div>
+    <CommentSection slot="comments" postId={post.id} />
+  </Article>
 </div>
 
 <style>
@@ -136,12 +143,6 @@ const shareUrl = new URL(lhref(`/posts/${post.slug}`), Astro.site).href;
     margin: 0 auto;
     /* main supplies the viewport gutter; the flow owns its reading measure. */
     padding-inline: 0;
-  }
-
-  /* One column in DOM order: article, optional tools, comments. */
-  .article-flow {
-    max-width: var(--measure);
-    margin: 55px auto 0;
   }
 
   .article-tools {
@@ -311,8 +312,6 @@ const shareUrl = new URL(lhref(`/posts/${post.slug}`), Astro.site).href;
 
   /* Responsive */
   @media (max-width: 880px) {
-    .article-flow { margin-top: 35px; }
-
     .pn-nav {
       grid-template-columns: 1fr;
     }
@@ -324,30 +323,30 @@ const shareUrl = new URL(lhref(`/posts/${post.slug}`), Astro.site).href;
 </style>
 
 <script>
-  // Progress bar
-  const bar = document.getElementById('progress') as HTMLDivElement | null;
-  function updateProgress() {
-    if (!bar) return;
-    const h = document.documentElement;
-    const sc = h.scrollHeight - h.clientHeight;
-    bar.style.width = (sc > 0 ? (h.scrollTop / sc * 100) : 0) + '%';
+  // The theme can supply a scroll viewport. On stacked layouts the document owns scrolling.
+  const pane = document.querySelector<HTMLElement>('[data-reading-pane]');
+  const bar = document.getElementById('progress');
+  const links = Array.from(document.querySelectorAll<HTMLAnchorElement>('.toc a'));
+  const targets = links.map(a => document.getElementById(a.hash.slice(1)));
+  function updateReadingPosition() {
+    const nested = pane && getComputedStyle(pane).overflowY === 'auto' ? pane : null;
+    const root = nested ?? document.documentElement;
+    const length = root.scrollHeight - root.clientHeight;
+    if (bar) bar.style.width = (length > 0 ? root.scrollTop / length * 100 : 0) + '%';
+    const edge = nested ? nested.getBoundingClientRect().top + nested.clientTop + 8 : 120;
+    let current = 0;
+    targets.forEach((target, index) => {
+      if (target && target.getBoundingClientRect().top <= edge) current = index;
+    });
+    links.forEach((link, index) => {
+      link.classList.toggle('active', index === current);
+      if (current === index) link.setAttribute('aria-current','location');
+      else link.removeAttribute('aria-current');
+    });
   }
-  addEventListener('scroll', updateProgress, { passive: true });
-  updateProgress();
-
-  // TOC scroll-spy
-  const tocLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>('.toc a'));
-  const secs = tocLinks.map(a => document.getElementById(a.getAttribute('href')!.slice(1)));
-  function spy() {
-    let idx = 0;
-    for (let i = 0; i < secs.length; i++) {
-      if (secs[i] && (secs[i] as HTMLElement).getBoundingClientRect().top <= 120) idx = i;
-    }
-    tocLinks.forEach((a, i) => a.classList.toggle('active', i === idx));
-  }
-  addEventListener('scroll', spy, { passive: true });
-  spy();
-
-  // Native anchors retain fragment URLs, keyboard navigation and reduced-motion
-  // behavior; heading scroll-margin provides the reading offset.
+  pane?.addEventListener('scroll', updateReadingPosition, { passive: true });
+  addEventListener('scroll', updateReadingPosition, { passive: true });
+  addEventListener('resize', updateReadingPosition);
+  addEventListener('load', updateReadingPosition);
+  updateReadingPosition();
 </script>

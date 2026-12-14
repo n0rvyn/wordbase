@@ -1,0 +1,33 @@
+---
+import Player from './Player.astro';
+import shop from './home.svg?raw';
+import T from '../../components/T.astro';
+import {type HomeData, selectFeaturedEpisode,decodeEntities} from '../../lib/home';
+import {enHref,type Locale} from '../../lib/locale';
+import {displayName} from '../../lib/app';
+interface Props extends HomeData {locale:Locale}
+const {locale,posts,apps,podcast,episodes}=Astro.props;
+const url=(path:string)=>locale==='en'?enHref(path):path;
+const latest=selectFeaturedEpisode(episodes);
+const icons=apps.filter(a=>a.icon);
+---
+<header class="cafe-side cafe-greeting">
+  <div class="cafe-art" aria-hidden="true" set:html={shop} />
+  <div><h1>Hi, I’m <em>Julian.</em></h1>
+    <p><T zh="独立开发者。" en="Independent developer." /><br/><T zh="做一些自己想用的 App，写博客，做播客。" en="I make apps I want to use, write a blog and produce a podcast." /></p>
+  </div>
+</header>
+<div class="cafe-latest">
+  <section><h2><a href={url('/writing')}><T zh="最近的文字" en="Recent writing" /><small>Writing</small><span>↗</span></a></h2>
+    {posts.slice(0,3).map(post=><a class="cafe-row" href={url('/posts/'+post.slug)}>
+      <small>{post.publishedAt ? new Date(post.publishedAt*1000).toISOString().slice(5,10).replace('-','.') : ''}</small>
+      {post.title}<span>↗</span></a>)}
+  </section>
+  <section><h2><a href="/podcast">{decodeEntities(podcast?.title || 'Podcast')}<small>Podcast</small><span>↗</span></a></h2>
+    {latest && <><a class="cafe-episode" href={'/podcast/'+latest.slug}>{latest.episodeNumber!=null && <small>EP.{latest.episodeNumber}</small>}{latest.title}</a>
+      <Player title={latest.title} src={'/api/podcasts/episodes/'+encodeURIComponent(latest.slug)+'/download'} /></>}
+  </section>
+  <section><h2><a href={url('/apps')}><T zh="独立应用" en="Independent apps" /><small>Apps</small><span>↗</span></a></h2>
+    <div class="cafe-icons">{(icons.length ? icons : apps).slice(0,3).map(a=><a href={url('/apps/'+a.slug)}>{a.icon && <img src={a.icon} alt="" width="54" height="54" />}{displayName(a.name)}</a>)}</div>
+  </section>
+</div>

@@ -19,6 +19,7 @@ import * as feedImportService from '../services/feed-import.service.js';
 import * as i18nContent from '../services/i18n-content.service.js';
 import * as searchService from '../services/search.service.js';
 import * as siteService from '../services/site.service.js';
+import { themes } from '../services/themes.service.js';
 import * as settingsService from '../services/settings.service.js';
 import * as observabilityService from '../services/observability.service.js';
 import { getPostObservability } from '../services/post-observability.service.js';
@@ -173,6 +174,8 @@ export const TOOL_SCOPES: Record<string, string> = {
   // concept in MCP, same reasoning as i18n_render above); PUT has no REST
   // equivalent endpoint, it's a settings_update_site-only capability layered
   // on updateSettings (see Task 12 step 2 / site.service.ts).
+  settings_get_themes: 'settings:read',
+  settings_request_theme: 'settings:write',
   settings_get_site: 'settings:read',
   settings_update_site: 'settings:write',
   // Mirrors the REST mount-level gate: /api/observability/* all requires
@@ -2334,6 +2337,26 @@ export function registerTools(realServer: any, permissions: string[] = ['*']) {
       title: 'Write translation cache entries',
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     }
+  );
+
+  server.tool(
+    'settings_get_themes',
+    'List installed public designs and read the active release, previous theme and current request. A queued request is not a published release.',
+    {},
+    async () => ({ content: [{ type: 'text' as const, text: JSON.stringify(themes.status()) }] }),
+    { title: 'Read site themes', annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false } }
+  );
+  server.tool(
+    'settings_request_theme',
+    'Queue a private preview in Settings or publish a site theme. Activate only on explicit publication instructions. Check settings_get_themes for completion.',
+    {
+      action: { type: 'string', required: true, enum: ['preview','activate'], description: 'Build privately or activate after validation.' },
+      theme: { type: 'string', required: true, description: 'Installed ID returned by settings_get_themes.' },
+    },
+    async ({action, theme}: {action:string;theme:string}) => ({
+      content: [{ type: 'text' as const, text: JSON.stringify(themes.queue(action, theme)) }]
+    }),
+    { title: 'Request site theme', annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true } }
   );
 
   // Site identity tools (Task 12, DP-002 = A). GET /api/settings/site is public

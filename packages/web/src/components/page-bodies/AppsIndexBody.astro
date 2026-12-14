@@ -1,4 +1,5 @@
 ---
+import Lead from '@design/Lead.astro';
 import { type App } from '../../lib/api';
 import { displayName, heroShot, parseJsonArray, storeHref, promotionalMediaList } from '../../lib/app';
 import AppPromos from '../AppPromos.astro';
@@ -27,11 +28,13 @@ const catalog = apps.map((app, index) => ({
   media: promotionalMediaList(app.meta), description: app.tagline || app.subtitle,
 }));
 ---
+<Lead kind="apps" count={catalog.length}>
 <header class="studio-hero wrap">
   <div class="universe-eyebrow"><span>03 / THE SMALL SOFTWARE STUDIO</span></div>
   <h1><T zh="小工具，认真做。" en="Small tools. Made with care." /></h1>
   <div class="studio-intro"><p><T zh="看看它能做什么，再决定它是否适合你。" en="See what it does. Find what fits your day." /></p><a href="#public-projects"><T zh="公开项目" en="Public projects" /> ↓</a></div>
 </header>
+</Lead>
 <section class="studio-catalog wrap" aria-label={en ? 'App catalog' : '应用目录'}>
   <div class="studio-toolbar">
     <div class="studio-filters" role="group" aria-label={en ? 'Filter by platform' : '按平台筛选'}>

@@ -1,0 +1,21 @@
+---
+import writing from './writing.svg?raw';
+import apps from './apps.svg?raw';
+import T from '../../components/T.astro';
+import type { Podcast } from '../../lib/api';
+interface Props {kind:'writing'|'apps'|'podcast'; count?:number; title?:string; cover?:string|null; podcast?:Podcast|null; feed?:string|null}
+const {kind,count,title,cover,podcast,feed}=Astro.props;
+const label={writing:'Writing',apps:'Apps',podcast:'Podcast'}[kind];
+---
+<header class="cafe-side cafe-lead">
+  {kind === 'podcast' ? cover && <img class="cafe-cover" src={cover} alt="" /> :
+    <div class="cafe-art" aria-hidden="true" set:html={kind === 'writing' ? writing : apps} />}
+  <div><h1><em>{label}</em></h1>
+    {kind === 'writing' && <><p><T zh="博客" en="Writing" /> · {count} <T zh="篇文章" en="stories" /></p><a href="/rss.xml"><T zh="订阅 RSS" en="Subscribe via RSS" /> ↗</a></>}
+    {kind === 'apps' && <><p><T zh="独立应用" en="Independent apps" /> · {count} <T zh="款" en="apps" /></p><a href="#public-projects"><T zh="公开项目" en="Public projects" /> ↓</a></>}
+    {kind === 'podcast' && <><p>{title}</p>
+      {podcast?.appleUrl && <a href={podcast.appleUrl}>Apple Podcasts ↗</a>}
+      {podcast?.spotifyUrl && <a href={podcast.spotifyUrl}>Spotify ↗</a>}
+      {feed && <a href={feed}>RSS ↗</a>}</>}
+  </div>
+</header>

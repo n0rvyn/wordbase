@@ -69,3 +69,7 @@ app_promos/
 
 # Original generated artwork; production source is explicitly retained under web/src/assets.
 generated_images/
+
+# Private theme previews, retained build and atomic queue
+packages/web/.theme-state/
+packages/api/data/.theme-request*

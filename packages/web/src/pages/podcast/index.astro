@@ -1,4 +1,6 @@
 ---
+import Player from '@design/Player.astro';
+import Lead from '@design/Lead.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import {
   getPodcasts,
@@ -48,11 +50,13 @@ const jsonLd = podcast ? [buildPodcastLd(podcast, episodes, origin)] : [];
   feeds={feedHref ? [{ title: `${showTitle} · Podcast`, href: feedHref }] : []}
 >
 
+<Lead kind="podcast" cover={showCover} title={showTitle} podcast={podcast} feed={feedHref}>
 <header class="listening-hero wrap">
   <div class="universe-eyebrow"><span>02 / THE LISTENING ROOM</span></div>
   <div class="listening-heading"><h1>{showTitle}<span aria-hidden="true">.</span></h1><p><T zh="在热闹的世界里，留一点时间给另一个声音。" en="In a noisy world, a little time for another voice." /></p></div>
 
 </header>
+</Lead>
 
 {!podcast && (
   <!-- Empty path A: no published podcast -->
@@ -94,7 +98,7 @@ const jsonLd = podcast ? [buildPodcastLd(podcast, episodes, origin)] : [];
             </button>
           </div>
           {epBlurb(featuredEp) && <p class="ep-sum">{epBlurb(featuredEp)}</p>}
-          <audio controls preload="none" src={`/api/podcasts/episodes/${encodeURIComponent(featuredEp.slug)}/download`}></audio>
+          <Player title={featuredEp.title} src={`/api/podcasts/episodes/${encodeURIComponent(featuredEp.slug)}/download`}/>
   <div class="listening-subscribe">
     {podcast?.appleUrl && <a href={podcast.appleUrl} target="_blank" rel="noopener noreferrer">Apple Podcasts ↗</a>}
     {podcast?.spotifyUrl && <a href={podcast.spotifyUrl} target="_blank" rel="noopener noreferrer">Spotify ↗</a>}

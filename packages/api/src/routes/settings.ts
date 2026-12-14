@@ -1,3 +1,4 @@
+import { themes, ThemeError } from '../services/themes.service.js';
 import { Hono } from 'hono';
 import { authMiddleware, requireScope } from '../middleware/index.js';
 import * as settingsService from '../services/settings.service.js';
@@ -31,4 +32,22 @@ settingsRouter.put('/', authMiddleware, requireScope('settings:write'), async (c
     if (error instanceof settingsService.SettingsValidationError) return c.json({ error: { message: error.message } }, 400);
     throw error;
   }
+});
+
+
+settingsRouter.get('/themes', authMiddleware, requireScope('settings:read'), c=>{
+  c.header('Cache-Control','private, no-store');
+  return c.json(themes.status());
+});
+
+settingsRouter.post('/themes', authMiddleware, requireScope('settings:write'), async c=>{
+  const data=await c.req.json().catch(()=>null);
+  try { return c.json(themes.queue(data?.action,data?.theme),202); }
+  catch(e){ if(e instanceof ThemeError) return c.json({error:{message:e.message}},400); throw e; }
+});
+
+settingsRouter.get('/themes/preview',authMiddleware,requireScope('settings:read'),c=>{
+  c.header('Cache-Control','private, no-store');
+  try { return c.json(themes.preview(c.req.query('id')||'',c.req.query('path')||'/')); }
+  catch(e){ if(e instanceof ThemeError) return c.json({error:{message:e.message}},404); throw e; }
 });

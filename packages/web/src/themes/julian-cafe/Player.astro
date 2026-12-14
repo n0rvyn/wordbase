@@ -1,0 +1,35 @@
+---
+const {src,title} = Astro.props;
+---
+<div class="cafe-player">
+  <audio controls preload="none" aria-label={title} src={src}></audio>
+  <button hidden aria-label="Play / Pause" title={title}>▶</button>
+  <div class="cafe-wave" hidden>
+    <svg viewBox="0 0 360 48" preserveAspectRatio="none" aria-hidden="true">
+      {Array.from({length:90},(_,i)=>{
+        const h=3+Math.abs(Math.sin(i*0.15)*Math.cos(i*2.1))*19;
+        return <path d={`M${i*4+2} ${24-h}v${2*h}`} stroke="currentColor" stroke-width="2"/>;
+      })}
+    </svg>
+    <input type="range" min="0" max="1000" value="0" disabled aria-label="Playback position" />
+  </div>
+</div>
+<script>
+  for(const player of document.querySelectorAll<HTMLElement>('.cafe-player')){
+    const audio=player.querySelector('audio')!;
+    const button=player.querySelector('button')!;
+    const wave=player.querySelector<HTMLElement>('.cafe-wave')!;
+    const seek=player.querySelector('input')!;
+    button.hidden=wave.hidden=audio.controls=false;
+    button.onclick=()=>{if(audio.paused)audio.play().catch(()=>{audio.controls=true;button.hidden=wave.hidden=true});else audio.pause()};
+    audio.onplay=()=>{button.textContent='Ⅱ';button.setAttribute('aria-pressed','true')};
+    audio.onpause=()=>{button.textContent='▶';button.setAttribute('aria-pressed','false')};
+    audio.ondurationchange=()=>{seek.disabled=!Number.isFinite(audio.duration)||!audio.duration};
+    seek.oninput=()=>{if(!seek.disabled)audio.currentTime=Number(seek.value)*audio.duration/1000};
+    audio.ontimeupdate=()=>{
+      const ratio=audio.currentTime/audio.duration || 0;
+      seek.value=String(Math.round(1000*ratio));
+      wave.style.setProperty('--played',ratio*100+'%');
+    };
+  }
+</script>

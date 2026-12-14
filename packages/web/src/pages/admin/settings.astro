@@ -1,8 +1,12 @@
 ---
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import SettingsForm from '../../components/admin/SettingsForm.tsx';
+import ThemeManager from '../../components/admin/ThemeManager';
+const images = import.meta.glob<string>('../../themes/*/preview.webp', {query:'?url', import:'default', eager:true});
+const covers=Object.fromEntries(Object.entries(images).map(([file,url])=>[file.split('/').at(-2)!,url]));
 ---
 
 <AdminLayout title="Settings">
+  <ThemeManager covers={covers} client:load />
   <SettingsForm client:load />
 </AdminLayout>

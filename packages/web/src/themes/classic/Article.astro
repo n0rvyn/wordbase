@@ -1,0 +1,10 @@
+<slot name="back" />
+<div class="article-flow">
+  <slot />
+  <slot name="tools" />
+  <slot name="comments" />
+</div>
+<style>
+  .article-flow { max-width: var(--measure); margin: 55px auto 0; }
+  @media(max-width: 880px){ .article-flow { margin-top: 35px; } }
+</style>

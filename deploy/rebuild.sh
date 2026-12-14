@@ -32,6 +32,11 @@ trap 'exit 143' TERM
 [[ ! -L "$DATA/.release.lock" ]] || { echo 'Unsafe build lock' >&2; exit 1; }
 exec 9>"$DATA/.release.lock"
 flock -w 300 9 || { echo 'Release/build lock timed out; request retained.' >&2; exit 1; }
+# A theme job has its own marker. Never consume a concurrent content request.
+if [[ -f "$DATA/.theme-request" ]]; then
+  python3 "$ROOT/deploy/theme-release.py" "$ROOT"
+  exit 0
+fi
 # Consume only after the lock. Requests arriving while building stay queued.
 rm -f "$REQUEST"
 start=$(now_ms)

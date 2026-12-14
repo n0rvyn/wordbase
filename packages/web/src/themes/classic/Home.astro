@@ -1,0 +1,6 @@
+---
+import type { ComponentProps } from 'astro/types';
+import HomeBody from '../../components/page-bodies/HomeBody.astro';
+type Props = ComponentProps<typeof HomeBody>;
+---
+<HomeBody {...Astro.props} />

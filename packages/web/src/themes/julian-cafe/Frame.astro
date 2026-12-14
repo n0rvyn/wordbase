@@ -1,0 +1,9 @@
+---
+import './cafe.css';
+const { path } = Astro.props;
+const article = path.startsWith('/posts/');
+const split = article || ['/', '/apps', '/writing', '/podcast'].includes(path);
+---
+<div class:list={['cafe-frame', { 'cafe-split':split, 'cafe-post':article }]} data-reading-pane={article || undefined}>
+  <slot />
+</div>

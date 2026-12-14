@@ -55,7 +55,13 @@ if name=='flock':
  try: fcntl.flock(fd,fcntl.LOCK_EX|(0 if blocking else fcntl.LOCK_NB))
  except BlockingIOError: sys.exit(1)
  sys.exit(0)
+if name=='caddy':
+ # Compare fixture inputs verbatim. This exercises release branching, not Caddy syntax.
+ assert args==['adapt','--adapter','caddyfile','--config','-']
+ sys.stdout.write(sys.stdin.read());sys.exit(0)
 if name=='node':
+ if args[:2]==['-p','require(process.argv[1]).canonical']:
+  print(json.loads(Path(args[2]).read_text())['canonical']);sys.exit(0)
  if args==['--version']:print(os.environ.get('MOCK_NODE_VERSION','v25.9.0'));sys.exit(0)
  (root/'node.pid').write_text(str(os.getpid()))
  signal.signal(signal.SIGTERM,lambda *_:sys.exit(0))
@@ -120,7 +126,7 @@ class Recovery(unittest.TestCase):
         self.state=self.base/'state.json';self.state.write_text(json.dumps({'wordbase-api':True,'wordbase-rebuild.path':True,'caddy':True}))
         self.calls=self.base/'calls.jsonl';self.calls.touch()
         bindir=self.base/'bin';bindir.mkdir()
-        for name in ['git','sudo','systemctl','flock','node','curl','sleep','pnpm','mv','chown','restorecon','semanage','setsebool','cp','ln','ls']:
+        for name in ['git','sudo','systemctl','flock','caddy','node','curl','sleep','pnpm','mv','chown','restorecon','semanage','setsebool','cp','ln','ls']:
             path=bindir/name;path.write_text(MOCK.replace('#!PYTHON','#!'+sys.executable));path.chmod(0o755)
         self.caddy_site=self.base/'caddy-wordbase';self.caddy_site.write_bytes((self.repo/'deploy/wordbase').read_bytes())
         self.env={**os.environ,'PATH':str(bindir)+os.pathsep+os.environ['PATH'],'WORDBASE_RELEASE_ROOT':str(self.repo),'REAL_GIT':GIT,'BASE':BASE,'STATE':str(self.state),'CALLS':str(self.calls),'MIGRATION_SQL':str(self.migration),'WORDBASE_CADDY_SITE':str(self.caddy_site)}

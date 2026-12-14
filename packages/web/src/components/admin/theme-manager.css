@@ -1,0 +1,113 @@
+.design-manager {
+  padding-bottom: 36px;
+  margin-bottom: 28px;
+  border-bottom: 1px solid var(--line);
+}
+.design-manager h2 {
+  font-size: 22px;
+  font-weight: 650;
+}
+.design-manager p {
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.55;
+  margin: 8px 0 16px;
+}
+.design-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+  gap: 20px;
+  max-width: 1060px;
+}
+.design-cards article {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.design-cards article > div {
+  padding: 20px;
+}
+.design-cards img {
+  width: 100%;
+  aspect-ratio: 1.6;
+  object-fit: cover;
+  object-position: top;
+  border-bottom: 1px solid var(--line);
+}
+.design-cards h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 19px;
+  font-weight: 600;
+}
+.design-cards small {
+  font: 12px monospace;
+  color: var(--ink-2);
+}
+.design-cards strong {
+  margin-left: auto;
+  color: var(--accent);
+  font-size: 13px;
+}
+.design-manager button {
+  padding: 9px 15px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font: 500 14px var(--font-ui);
+  color: var(--ink);
+  margin-right: 10px;
+  background: var(--surface);
+  cursor: pointer;
+}
+.design-manager button:hover {
+  border-color: var(--accent);
+}
+.design-manager button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+.design-manager .publish {
+  background: var(--ink);
+  color: var(--paper);
+}
+.design-preview {
+  width: 96vw;
+  max-width: 96vw;
+  height: 94dvh;
+  max-height: 94dvh;
+  background: var(--surface);
+  color: var(--ink);
+  margin: auto;
+  border: 0;
+  border-radius: 12px;
+  padding: 14px;
+}
+.design-preview[open] {
+  display: flex;
+  flex-direction: column;
+}
+.design-preview::backdrop {
+  background: #0f1e35aa;
+}
+.design-preview iframe {
+  margin: auto;
+  flex: 1;
+  border: none;
+  max-width: 100%;
+  background: white;
+}
+.design-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.design-bar span {
+  margin-right: auto;
+  overflow-wrap: anywhere;
+}
+.design-preview .design-bar button {
+  margin: 0;
+}
