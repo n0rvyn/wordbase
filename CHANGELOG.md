@@ -1,6 +1,10 @@
 # Changelog
 
-## v1.13.2 (2026-12-10)
+## v1.14.0 (2026-12-14)
+
+### Features
+
+- feat: add admin theme previews, verified switching and Julian Café alongside Classic (ca31e98)
 
 ### Bug Fixes
 
