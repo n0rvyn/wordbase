@@ -2,7 +2,9 @@ import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import bcrypt from 'bcryptjs';
 import { nanoid } from 'nanoid';
 import { db } from '../db/index.js';
-import { apiKeys } from '../db/schema.js';
+import { createPodcast } from '../services/podcast.service.js';
+import { createEpisode, getEpisode, updateEpisode } from '../services/episode.service.js';
+import { apiKeys, podcastEpisodes } from '../db/schema.js';
 import { resetNewTables } from './helpers.js';
 
 type AnyObj = Record<string, unknown>;
@@ -264,5 +266,64 @@ describe('Regression: existing routes still work', () => {
   it('GET /api/posts still returns 200', async () => {
     const res = await app.request('/api/posts');
     expect(res.status).toBe(200);
+  });
+});
+
+describe('public episode changes', () => {
+  it('schedules a refresh on publication and withdrawal, but skips draft-only edits', async () => {
+    const show = await createPodcast({ title: 'Visibility' });
+    const episode = await createEpisode(show.id, { title: 'Example', audioUrl: '/one.mp3' });
+    const edit = (status: string) => app.request('/api/podcasts/episodes/' + episode.id, {
+      method: 'PUT', headers: authHeaders(), body: JSON.stringify({ status }),
+    });
+    const feed = async () => (await app.request('/api/podcasts/visibility/feed.xml')).text();
+    expect((await edit('published')).status).toBe(200);
+    expect(await feed()).toContain('<title>Example</title>');
+    expect(triggerBuildSpy).toHaveBeenCalledOnce();
+    expect((await edit('draft')).status).toBe(200);
+    expect(await feed()).not.toContain('<item>');
+    expect((await edit('draft')).status).toBe(200);
+    expect(triggerBuildSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns a conflict for another show and refreshes on an owning-show withdrawal', async () => {
+    await createPodcast({ title: 'First' });
+    await createPodcast({ title: 'Second' });
+    const upsert = (slug: string, status: string) => app.request('/api/podcasts/' + slug + '/episodes', {
+      method: 'POST', headers: authHeaders(), body: JSON.stringify({
+        externalSource: 'rss', externalId: '1', audioUrl: '/a.mp3', title: slug, status,
+      }),
+    });
+    const original = await upsert('first', 'published');
+    expect(original.status).toBe(201);
+    const { id } = await original.json() as { id: string };
+    expect((await upsert('second', 'draft')).status).toBe(409);
+    expect(await getEpisode(id)).toMatchObject({ title: 'first', status: 'published' });
+    expect(triggerBuildSpy).toHaveBeenCalledOnce();
+    expect((await upsert('first', 'draft')).status).toBe(200);
+    expect((await upsert('first', 'draft')).status).toBe(200);
+    expect(triggerBuildSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('selects 200 dated items by publication before limiting, including older drafts just published', async () => {
+    const show = await createPodcast({ title: 'Order' });
+    const base = { podcastId: show.id, audioUrl: '/a.mp3', updatedAt: 1 };
+    await db.insert(podcastEpisodes).values({
+      ...base, title: 'Oldest', id: 'old', guid: 'old', slug: 'old', createdAt: 1,
+    });
+    for (let i = 0; i < 201; i++) {
+      const id = 'new-' + i;
+      db.insert(podcastEpisodes).values({ ...base, title: id, id, guid: id, slug: id, createdAt: i + 2 }).run();
+    }
+    const feed = async () => (await app.request('/api/podcasts/order/feed.xml')).text();
+    await updateEpisode('old', { status: 'published', publishedAt: 999 });
+    expect(await feed()).toContain('<title>Oldest</title>');
+    for (let i = 0; i < 201; i++) await updateEpisode('new-' + i, { status: 'published', publishedAt: i });
+    const xml = await feed();
+    expect(xml.match(/<item>/g)).toHaveLength(200);
+    expect(xml.split('<item>')[1]).toContain('<title>Oldest</title>');
+    expect(xml).toContain('<title>new-2</title>');
+    expect(xml).not.toContain('<title>new-1</title>');
+    expect(xml).not.toContain('<title>new-0</title>');
   });
 });

@@ -264,11 +264,11 @@ Mint a key with `pnpm --filter api cli key:create <name>` (printed once). The se
 | `podcast_list_episodes` | List episodes for a show |
 | `podcast_get_episode` | Get an episode by id |
 | `podcast_create_episode` | Create an episode |
-| `podcast_update_episode` | Update an episode |
+| `podcast_update_episode` | Update an episode. First publication fills a missing date. Changes to or from published refresh the site. |
 | `podcast_upload_audio_from_url` | Fetch episode audio server-side from a URL and store it (no base64 payload) |
 | `podcast_publish_episode` | Publish an episode (triggers a rebuild) |
 | `podcast_delete_episode` | Delete an episode (rebuilds only if previously published) |
-| `podcast_import_feed` | Import episodes from an external RSS feed |
+| `podcast_import_feed` | Import episodes from an external RSS feed. A GUID or external key owned by a different show blocks the import. |
 | `podcast_analytics` | Podcast download/subscriber analytics |
 | `podcast_get_feedback` | Read listener feedback for an episode |
 

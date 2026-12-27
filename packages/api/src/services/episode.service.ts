@@ -1,4 +1,4 @@
-import { eq, desc, and, sql } from 'drizzle-orm';
+import { eq, desc, and, or, inArray, isNotNull, sql } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
 import { db } from '../db/index.js';
 import { podcastEpisodes } from '../db/schema.js';
@@ -98,6 +98,19 @@ export async function listEpisodes(
   return { data, total, page, limit };
 }
 
+// Apply the RSS eligibility rules and publication order before the item cap.
+// The editor's paginated list still sorts by creation time.
+export async function listFeedEpisodes(podcastId: string) {
+  return db.select().from(podcastEpisodes)
+    .where(and(
+      eq(podcastEpisodes.podcastId, podcastId),
+      eq(podcastEpisodes.status, 'published'),
+      isNotNull(podcastEpisodes.publishedAt),
+    ))
+    .orderBy(desc(podcastEpisodes.publishedAt), desc(podcastEpisodes.createdAt), desc(podcastEpisodes.id))
+    .limit(200);
+}
+
 export async function getEpisode(idOrSlug: string) {
   const [byId] = await db
     .select()
@@ -168,9 +181,7 @@ export async function createEpisode(podcastId: string, data: CreateEpisodeData) 
       episodeType: data.episodeType || 'full',
       explicit: data.explicit ?? null,
       status: data.status || 'draft',
-      // Preserve an explicit pubDate (feed import passes the original date); else
-      // null until publishEpisode stamps it.
-      publishedAt: data.publishedAt ?? null,
+      publishedAt: data.publishedAt ?? (data.status === 'published' ? now : null),
       externalSource: data.externalSource ?? null,
       externalId: data.externalId ?? null,
       createdAt: now,
@@ -183,6 +194,12 @@ export async function createEpisode(podcastId: string, data: CreateEpisodeData) 
 }
 
 export async function updateEpisode(id: string, data: Partial<CreateEpisodeData>) {
+  return updateEpisodeWithVisibility(id, data).row;
+}
+
+// Keep the previous visibility and the write in one SQLite transaction.
+// REST and MCP use the flag after commit, without exposing it in the episode.
+export function updateEpisodeWithVisibility(id: string, data: Partial<CreateEpisodeData>) {
   const now = Math.floor(Date.now() / 1000);
   const updateValues: Record<string, unknown> = { updatedAt: now };
 
@@ -202,18 +219,26 @@ export async function updateEpisode(id: string, data: Partial<CreateEpisodeData>
   if (data.episodeType !== undefined) updateValues.episodeType = data.episodeType;
   if (data.explicit !== undefined) updateValues.explicit = data.explicit;
   if (data.status !== undefined) updateValues.status = data.status;
-  if (data.publishedAt !== undefined) updateValues.publishedAt = data.publishedAt;
+  if (data.publishedAt != null) {
+    updateValues.publishedAt = data.publishedAt;
+  } else if (data.status === 'published') {
+    updateValues.publishedAt = sql`coalesce(${podcastEpisodes.publishedAt}, ${now})`;
+  } else if (data.publishedAt === null) {
+    // A REST client can clear a draft date, but must not undate a live item.
+    updateValues.publishedAt = data.status === undefined
+      ? sql`case when ${podcastEpisodes.status} = 'published' then ${podcastEpisodes.publishedAt} else null end`
+      : null;
+  }
   if (data.externalSource !== undefined) updateValues.externalSource = data.externalSource;
   if (data.externalId !== undefined) updateValues.externalId = data.externalId;
   if (data.meta !== undefined) updateValues.meta = data.meta;
 
-  const [episode] = await db
-    .update(podcastEpisodes)
-    .set(updateValues)
-    .where(eq(podcastEpisodes.id, id))
-    .returning();
-
-  return episode || null;
+  return db.transaction((tx) => {
+    const where = eq(podcastEpisodes.id, id);
+    const before = tx.select({ status: podcastEpisodes.status }).from(podcastEpisodes).where(where).get();
+    const row = tx.update(podcastEpisodes).set(updateValues).where(where).returning().get() ?? null;
+    return { row, affectsSite: !!row && (before?.status === 'published' || row.status === 'published') };
+  });
 }
 
 export async function deleteEpisode(id: string) {
@@ -225,21 +250,27 @@ export async function deleteEpisode(id: string) {
 }
 
 export async function publishEpisode(id: string) {
-  const now = Math.floor(Date.now() / 1000);
-  // Preserve an existing pubDate (e.g. an episode imported from another feed with
-  // its original date); only stamp now() the first time it goes live.
-  const [existing] = await db
-    .select({ publishedAt: podcastEpisodes.publishedAt })
-    .from(podcastEpisodes)
-    .where(eq(podcastEpisodes.id, id))
-    .limit(1);
-  if (!existing) return null;
-  const [episode] = await db
-    .update(podcastEpisodes)
-    .set({ status: 'published', publishedAt: existing.publishedAt ?? now, updatedAt: now })
-    .where(eq(podcastEpisodes.id, id))
-    .returning();
-  return episode || null;
+  return updateEpisode(id, { status: 'published' });
+}
+
+export class EpisodeConflictError extends Error {
+  constructor() {
+    super('This external episode already belongs to another podcast.');
+  }
+}
+
+// The database makes both GUID and (source, external ID) globally unique.
+// Reject a conflicting feed before creating a show or applying any of its edits.
+export function checkFeedOwnership(podcastId: string | undefined, source: string, guids: string[]) {
+  for (let i = 0; i < guids.length; i += 400) {
+    const batch = guids.slice(i, i + 400);
+    const matches = db.select({ podcastId: podcastEpisodes.podcastId }).from(podcastEpisodes)
+      .where(or(
+        inArray(podcastEpisodes.guid, batch),
+        and(eq(podcastEpisodes.externalSource, source), inArray(podcastEpisodes.externalId, batch)),
+      )).all();
+    if (matches.some(row => row.podcastId !== podcastId)) throw new EpisodeConflictError();
+  }
 }
 
 interface UpsertEpisodeByExternalData extends CreateEpisodeData {
@@ -267,11 +298,13 @@ export async function upsertEpisodeByExternal(
     .limit(1);
 
   if (existing) {
-    const updated = await updateEpisode(existing.id, data);
-    return { row: updated!, created: false };
+    if (existing.podcastId !== podcastId) throw new EpisodeConflictError();
+    const { row, affectsSite } = updateEpisodeWithVisibility(existing.id, data);
+    if (!row) throw new Error('Episode no longer exists');
+    return { row, created: false, affectsSite };
   } else {
     const created = await createEpisode(podcastId, data);
-    return { row: created, created: true };
+    return { row: created, created: true, affectsSite: created.status === 'published' };
   }
 }
 

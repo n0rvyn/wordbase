@@ -107,7 +107,8 @@ vi.mock('../services/podcast.service.js', () => ({
 vi.mock('../services/episode.service.js', () => ({
   listEpisodes: vi.fn(async () => ({ data: [], total: 0 })),
   createEpisode: vi.fn(async (data: Record<string, unknown>) => ({ id: 'ep1', ...data })),
-  updateEpisode: vi.fn(async () => null),
+  updateEpisodeWithVisibility: vi.fn(() => ({ row: null, affectsSite: false })),
+  checkFeedOwnership: vi.fn(),
   upsertEpisodeByExternal: vi.fn(async (data: Record<string, unknown>) => ({ id: 'ep1', ...data })),
   publishEpisode: vi.fn(async () => null),
   uploadEpisodeAudio: vi.fn(async () => ({ url: 'http://example.com/audio.mp3' })),
@@ -513,19 +514,26 @@ describe('registerTools — MCP publish triggers a rebuild (parity with REST)', 
     expect(triggerBuild).not.toHaveBeenCalled();
   });
 
-  it('podcast_update_episode rebuilds only when the episode is published', async () => {
+  it('podcast_update_episode rebuilds on publication and withdrawal but skips private edits', async () => {
     const { triggerBuild } = await import('../services/build.service.js');
-    const { updateEpisode } = await import('../services/episode.service.js');
+    const { updateEpisodeWithVisibility } = await import('../services/episode.service.js');
+    const edit = vi.mocked(updateEpisodeWithVisibility);
+    const row = (status: string) => ({ id: 'e1', status }) as NonNullable<ReturnType<typeof edit>['row']>;
 
     // draft result → no rebuild
-    (updateEpisode as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ id: 'e1', status: 'draft' });
+    edit.mockReturnValueOnce({ row: row('draft'), affectsSite: false });
     await server.getHandler('podcast_update_episode')!({ id: 'e1', summary: 's' });
     expect(triggerBuild).not.toHaveBeenCalled();
 
     // published result → rebuild
-    (updateEpisode as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ id: 'e1', status: 'published' });
+    edit.mockReturnValueOnce({ row: row('published'), affectsSite: true });
     await server.getHandler('podcast_update_episode')!({ id: 'e1', summary: 's2' });
     expect(triggerBuild).toHaveBeenCalledOnce();
+
+    edit.mockReturnValueOnce({ row: row('draft'), affectsSite: true });
+    const result = await server.getHandler('podcast_update_episode')!({ id: 'e1', status: 'draft' });
+    expect(result).toEqual({ content: [{ type: 'text', text: JSON.stringify({ id: 'e1', status: 'draft' }) }] });
+    expect(triggerBuild).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -548,6 +556,19 @@ describe('podcast_import_feed — show-metadata overwrite protection', () => {
     expect(getPodcast).toHaveBeenCalledWith('p1');
     expect(updatePodcast).not.toHaveBeenCalled(); // cover/owner preserved
     expect(upsertEpisodeByExternal).toHaveBeenCalledTimes(1);
+  });
+
+  it('checks the whole feed before changing the show or any episode', async () => {
+    const { getPodcast, updatePodcast, createPodcast } = await import('../services/podcast.service.js');
+    const { checkFeedOwnership, upsertEpisodeByExternal } = await import('../services/episode.service.js');
+    vi.mocked(getPodcast).mockResolvedValueOnce({ id: 'p2' } as NonNullable<Awaited<ReturnType<typeof getPodcast>>>);
+    vi.mocked(checkFeedOwnership).mockImplementationOnce(() => { throw new Error('conflict'); });
+    await expect(server.getHandler('podcast_import_feed')!({ feedUrl: 'http://x/rss', podcastId: 'p2', syncShow: true }))
+      .rejects.toThrow('conflict');
+    expect(checkFeedOwnership).toHaveBeenCalledWith('p2', 'rss', ['g1']);
+    expect(updatePodcast).not.toHaveBeenCalled();
+    expect(createPodcast).not.toHaveBeenCalled();
+    expect(upsertEpisodeByExternal).not.toHaveBeenCalled();
   });
 
   it('syncShow=1 overwrites the show metadata from the feed', async () => {
