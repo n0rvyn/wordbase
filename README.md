@@ -128,7 +128,7 @@ All endpoints at `/api/*`. Auth via `Authorization: Bearer <api-key>`.
 
 | Endpoint | Method | Auth | Description |
 |----------|--------|------|-------------|
-| `/api/posts` | GET | No | List posts (filter: status, category, tag, search) |
+| `/api/posts` | GET | No | List posts (status, category, tag, search). Unknown term slugs return an empty list. |
 | `/api/posts/:slug` | GET | No | Get post by ID or slug |
 | `/api/posts` | POST | Yes | Create post |
 | `/api/posts/:id` | PUT | Yes | Update post |
