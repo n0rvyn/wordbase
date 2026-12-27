@@ -106,6 +106,7 @@ vi.mock('../services/podcast.service.js', () => ({
 
 vi.mock('../services/episode.service.js', () => ({
   listEpisodes: vi.fn(async () => ({ data: [], total: 0 })),
+  getEpisode: vi.fn(async () => null),
   createEpisode: vi.fn(async (data: Record<string, unknown>) => ({ id: 'ep1', ...data })),
   updateEpisode: vi.fn(async () => null),
   upsertEpisodeByExternal: vi.fn(async (data: Record<string, unknown>) => ({ id: 'ep1', ...data })),
@@ -513,19 +514,27 @@ describe('registerTools — MCP publish triggers a rebuild (parity with REST)', 
     expect(triggerBuild).not.toHaveBeenCalled();
   });
 
-  it('podcast_update_episode rebuilds only when the episode is published', async () => {
+  it('podcast_update_episode rebuilds when the episode is or was published', async () => {
     const { triggerBuild } = await import('../services/build.service.js');
-    const { updateEpisode } = await import('../services/episode.service.js');
+    const { getEpisode, updateEpisode } = await import('../services/episode.service.js');
 
-    // draft result → no rebuild
+    // draft -> draft → no rebuild
+    (getEpisode as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ id: 'e1', status: 'draft' });
     (updateEpisode as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ id: 'e1', status: 'draft' });
     await server.getHandler('podcast_update_episode')!({ id: 'e1', summary: 's' });
     expect(triggerBuild).not.toHaveBeenCalled();
 
     // published result → rebuild
+    (getEpisode as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ id: 'e1', status: 'published' });
     (updateEpisode as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ id: 'e1', status: 'published' });
     await server.getHandler('podcast_update_episode')!({ id: 'e1', summary: 's2' });
-    expect(triggerBuild).toHaveBeenCalledOnce();
+    expect(triggerBuild).toHaveBeenCalledTimes(1);
+
+    // published -> draft → rebuild so the site drops it
+    (getEpisode as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ id: 'e1', status: 'published' });
+    (updateEpisode as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ id: 'e1', status: 'draft' });
+    await server.getHandler('podcast_update_episode')!({ id: 'e1', status: 'draft' });
+    expect(triggerBuild).toHaveBeenCalledTimes(2);
   });
 });
 

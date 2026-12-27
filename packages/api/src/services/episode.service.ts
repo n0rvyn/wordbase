@@ -15,6 +15,7 @@ interface ListEpisodesOptions {
   status?: string;
   page?: number;
   limit?: number;
+  orderBy?: 'createdAt' | 'publishedAt';
 }
 
 type EpisodeRow = typeof podcastEpisodes.$inferSelect;
@@ -65,7 +66,7 @@ export async function listEpisodes(
   podcastId: string,
   options: ListEpisodesOptions & { fields?: 'full' | 'summary' } = {},
 ): Promise<{ data: (EpisodeRow | EpisodeSummaryRow)[]; total: number; page: number; limit: number }> {
-  const { status, page = 1, limit = 20, fields = 'full' } = options;
+  const { status, page = 1, limit = 20, fields = 'full', orderBy = 'createdAt' } = options;
   const offset = (page - 1) * limit;
 
   const conditions = [eq(podcastEpisodes.podcastId, podcastId)];
@@ -78,20 +79,25 @@ export async function listEpisodes(
     .where(where);
   const total = countResult.count;
 
+  const orderClauses =
+    orderBy === 'publishedAt'
+      ? [desc(podcastEpisodes.publishedAt), desc(podcastEpisodes.createdAt)]
+      : [desc(podcastEpisodes.createdAt)];
+
   const data =
     fields === 'summary'
       ? await db
           .select(EPISODE_SUMMARY_COLUMNS)
           .from(podcastEpisodes)
           .where(where)
-          .orderBy(desc(podcastEpisodes.createdAt))
+          .orderBy(...orderClauses)
           .limit(limit)
           .offset(offset)
       : await db
           .select()
           .from(podcastEpisodes)
           .where(where)
-          .orderBy(desc(podcastEpisodes.createdAt))
+          .orderBy(...orderClauses)
           .limit(limit)
           .offset(offset);
 
@@ -202,7 +208,13 @@ export async function updateEpisode(id: string, data: Partial<CreateEpisodeData>
   if (data.episodeType !== undefined) updateValues.episodeType = data.episodeType;
   if (data.explicit !== undefined) updateValues.explicit = data.explicit;
   if (data.status !== undefined) updateValues.status = data.status;
-  if (data.publishedAt !== undefined) updateValues.publishedAt = data.publishedAt;
+  if (data.publishedAt !== undefined) {
+    updateValues.publishedAt = data.publishedAt;
+  } else if (data.status === 'published') {
+    // Stamp publishedAt on first publish via status update while preserving
+    // any already-set/imported original publication date (matches publishEpisode).
+    updateValues.publishedAt = sql`COALESCE(${podcastEpisodes.publishedAt}, ${now})`;
+  }
   if (data.externalSource !== undefined) updateValues.externalSource = data.externalSource;
   if (data.externalId !== undefined) updateValues.externalId = data.externalId;
   if (data.meta !== undefined) updateValues.meta = data.meta;
@@ -267,6 +279,11 @@ export async function upsertEpisodeByExternal(
     .limit(1);
 
   if (existing) {
+    if (existing.podcastId !== podcastId) {
+      throw new Error(
+        `External episode (${data.externalSource}/${data.externalId}) already belongs to another podcast`
+      );
+    }
     const updated = await updateEpisode(existing.id, data);
     return { row: updated!, created: false };
   } else {

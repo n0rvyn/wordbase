@@ -145,7 +145,11 @@ podcastsRouter.get('/:slug/episodes', async (c) => {
 podcastsRouter.get('/:slug/feed.xml', async (c) => {
   const show = await podcastService.getPodcast(c.req.param('slug'));
   if (!show) return c.json({ error: { code: 'NOT_FOUND', message: 'Podcast not found' } }, 404);
-  const { data: episodes } = await episodeService.listEpisodes(show.id, { limit: 200 });
+  const { data: episodes } = await episodeService.listEpisodes(show.id, {
+    status: 'published',
+    limit: 200,
+    orderBy: 'publishedAt',
+  });
 
   // Record the feed poll (best-effort) — podcast clients pulling the feed are the
   // closest proxy for active subscribers. Never let it break feed delivery.

@@ -1546,6 +1546,7 @@ export function registerTools(realServer: any, permissions: string[] = ['*']) {
       status: { type: 'string', enum: ['draft', 'published'], description: 'Status: draft or published' },
     },
     async (args: Record<string, unknown>) => {
+      const before = await episodeService.getEpisode(args.id as string);
       const episode = await episodeService.updateEpisode(args.id as string, {
         title: args.title as string | undefined,
         summary: args.summary as string | undefined,
@@ -1561,8 +1562,9 @@ export function registerTools(realServer: any, permissions: string[] = ['*']) {
         status: args.status as string | undefined,
       });
       if (!episode) return { content: [{ type: 'text' as const, text: 'Episode not found' }], isError: true };
-      // Only a published episode is visible in the feed/site, so only then rebuild.
-      if (episode.status === 'published') buildService.triggerBuild();
+      // Rebuild whenever the change touches the public feed/site: the episode is
+      // (still) published, OR it was published and is now moving back to draft.
+      if (episode.status === 'published' || before?.status === 'published') buildService.triggerBuild();
       return { content: [{ type: 'text' as const, text: JSON.stringify(episode) }] };
     },
     {

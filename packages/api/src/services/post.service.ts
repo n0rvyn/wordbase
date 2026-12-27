@@ -54,22 +54,20 @@ export async function listPosts(
 
   if (category) {
     const [cat] = await db.select().from(categories).where(eq(categories.slug, category)).limit(1);
-    if (cat) {
-      const postIds = await db.select({ postId: postCategories.postId }).from(postCategories).where(eq(postCategories.categoryId, cat.id));
-      const ids = postIds.map(p => p.postId);
-      if (ids.length > 0) conditions.push(inArray(posts.id, ids));
-      else return { data: [], total: 0, page, limit };
-    }
+    if (!cat) return { data: [], total: 0, page, limit };
+    const postIds = await db.select({ postId: postCategories.postId }).from(postCategories).where(eq(postCategories.categoryId, cat.id));
+    const ids = postIds.map(p => p.postId);
+    if (ids.length > 0) conditions.push(inArray(posts.id, ids));
+    else return { data: [], total: 0, page, limit };
   }
 
   if (tag) {
     const [t] = await db.select().from(tags).where(eq(tags.slug, tag)).limit(1);
-    if (t) {
-      const postIds = await db.select({ postId: postTags.postId }).from(postTags).where(eq(postTags.tagId, t.id));
-      const ids = postIds.map(p => p.postId);
-      if (ids.length > 0) conditions.push(inArray(posts.id, ids));
-      else return { data: [], total: 0, page, limit };
-    }
+    if (!t) return { data: [], total: 0, page, limit };
+    const postIds = await db.select({ postId: postTags.postId }).from(postTags).where(eq(postTags.tagId, t.id));
+    const ids = postIds.map(p => p.postId);
+    if (ids.length > 0) conditions.push(inArray(posts.id, ids));
+    else return { data: [], total: 0, page, limit };
   }
 
   const where = conditions.length > 0 ? and(...conditions) : undefined;
@@ -114,38 +112,40 @@ interface CreatePostData {
 export async function createPost(data: CreatePostData) {
   const id = nanoid();
   const now = Math.floor(Date.now() / 1000);
-  // SEO-friendly ASCII slug (pinyin for CJK); manual `data.slug` is normalized
-  // through the same generator, dedupe against existing slugs, id as last resort.
-  const taken = new Set((await db.select({ s: posts.slug }).from(posts)).map(r => r.s));
-  const slug = generateSlug(data.slug || data.title, { existing: taken, fallbackId: id });
+  return db.transaction((tx) => {
+    // SEO-friendly ASCII slug (pinyin for CJK); manual `data.slug` is normalized
+    // through the same generator, dedupe against existing slugs, id as last resort.
+    const taken = new Set(tx.select({ s: posts.slug }).from(posts).all().map(r => r.s));
+    const slug = generateSlug(data.slug || data.title, { existing: taken, fallbackId: id });
 
-  const [post] = await db.insert(posts).values({
-    id,
-    slug,
-    title: data.title,
-    content: data.content,
-    excerpt: data.excerpt ?? null,
-    coverImage: data.coverImage ?? null,
-    status: data.status || 'draft',
-    publishedAt: data.status === 'published' ? now : null,
-    createdAt: now,
-    updatedAt: now,
-    meta: data.meta ?? null,
-  }).returning();
+    const post = tx.insert(posts).values({
+      id,
+      slug,
+      title: data.title,
+      content: data.content,
+      excerpt: data.excerpt ?? null,
+      coverImage: data.coverImage ?? null,
+      status: data.status || 'draft',
+      publishedAt: data.status === 'published' ? now : null,
+      createdAt: now,
+      updatedAt: now,
+      meta: data.meta ?? null,
+    }).returning().get();
 
-  if (data.categoryIds?.length) {
-    await db.insert(postCategories).values(
-      data.categoryIds.map(categoryId => ({ postId: id, categoryId }))
-    );
-  }
+    if (data.categoryIds?.length) {
+      tx.insert(postCategories).values(
+        data.categoryIds.map(categoryId => ({ postId: id, categoryId }))
+      ).run();
+    }
 
-  if (data.tagIds?.length) {
-    await db.insert(postTags).values(
-      data.tagIds.map(tagId => ({ postId: id, tagId }))
-    );
-  }
+    if (data.tagIds?.length) {
+      tx.insert(postTags).values(
+        data.tagIds.map(tagId => ({ postId: id, tagId }))
+      ).run();
+    }
 
-  return post;
+    return post;
+  });
 }
 
 export async function updatePost(id: string, data: Partial<Omit<CreatePostData, 'categoryIds' | 'tagIds'>> & { categoryIds?: string[]; tagIds?: string[] }) {
@@ -155,43 +155,46 @@ export async function updatePost(id: string, data: Partial<Omit<CreatePostData, 
   const updateValues: Record<string, unknown> = { updatedAt: now };
   if (postData.title !== undefined) updateValues.title = postData.title;
   if (postData.content !== undefined) updateValues.content = postData.content;
-  // Only an explicitly-provided slug changes the URL (title-only edits keep the
-  // slug stable). A provided slug is normalized through the same ASCII generator
-  // and deduped against OTHER posts (self-excluded so re-saving isn't bumped to -2).
-  if (postData.slug !== undefined) {
-    const taken = new Set(
-      (await db.select({ s: posts.slug }).from(posts).where(ne(posts.id, id))).map(r => r.s)
-    );
-    updateValues.slug = generateSlug(postData.slug, { existing: taken, fallbackId: id });
-  }
   if (postData.excerpt !== undefined) updateValues.excerpt = postData.excerpt;
   if (postData.coverImage !== undefined) updateValues.coverImage = postData.coverImage;
   if (postData.status !== undefined) updateValues.status = postData.status;
   if (postData.meta !== undefined) updateValues.meta = postData.meta;
-
-  // Stamp publishedAt the first time a post becomes published, without clobbering
-  // an existing timestamp on later edits (COALESCE keeps the original publish date).
-  if (postData.status === 'published') {
-    updateValues.publishedAt = sql`COALESCE(${posts.publishedAt}, ${now})`;
-  }
-
-  const [post] = await db.update(posts).set(updateValues).where(eq(posts.id, id)).returning();
-
-  if (categoryIds !== undefined) {
-    await db.delete(postCategories).where(eq(postCategories.postId, id));
-    if (categoryIds.length > 0) {
-      await db.insert(postCategories).values(categoryIds.map(categoryId => ({ postId: id, categoryId })));
+  return db.transaction((tx) => {
+    // Only an explicitly-provided slug changes the URL (title-only edits keep the
+    // slug stable). A provided slug is normalized through the same ASCII generator
+    // and deduped against OTHER posts (self-excluded so re-saving isn't bumped to -2).
+    if (postData.slug !== undefined) {
+      const taken = new Set(
+        tx.select({ s: posts.slug }).from(posts).where(ne(posts.id, id)).all().map(r => r.s)
+      );
+      updateValues.slug = generateSlug(postData.slug, { existing: taken, fallbackId: id });
     }
-  }
 
-  if (tagIds !== undefined) {
-    await db.delete(postTags).where(eq(postTags.postId, id));
-    if (tagIds.length > 0) {
-      await db.insert(postTags).values(tagIds.map(tagId => ({ postId: id, tagId })));
+    // Stamp publishedAt the first time a post becomes published, without clobbering
+    // an existing timestamp on later edits (COALESCE keeps the original publish date).
+    if (postData.status === 'published') {
+      updateValues.publishedAt = sql`COALESCE(${posts.publishedAt}, ${now})`;
     }
-  }
 
-  return post || null;
+    const post = tx.update(posts).set(updateValues).where(eq(posts.id, id)).returning().get();
+    if (!post) return null;
+
+    if (categoryIds !== undefined) {
+      tx.delete(postCategories).where(eq(postCategories.postId, id)).run();
+      if (categoryIds.length > 0) {
+        tx.insert(postCategories).values(categoryIds.map(categoryId => ({ postId: id, categoryId }))).run();
+      }
+    }
+
+    if (tagIds !== undefined) {
+      tx.delete(postTags).where(eq(postTags.postId, id)).run();
+      if (tagIds.length > 0) {
+        tx.insert(postTags).values(tagIds.map(tagId => ({ postId: id, tagId }))).run();
+      }
+    }
+
+    return post;
+  });
 }
 
 export async function deletePost(id: string) {
