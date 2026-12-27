@@ -28,6 +28,6 @@ const icons=apps.filter(a=>a.icon);
       <Player title={latest.title} src={'/api/podcasts/episodes/'+encodeURIComponent(latest.slug)+'/download'} /></>}
   </section>
   <section><h2><a href={url('/apps')}><T zh="独立应用" en="Independent apps" /><small>Apps</small><span>↗</span></a></h2>
-    <div class="cafe-icons">{(icons.length ? icons : apps).slice(0,3).map(a=><a href={url('/apps/'+a.slug)}>{a.icon && <img src={a.icon} alt="" width="54" height="54" />}{displayName(a.name)}</a>)}</div>
+    <div class="cafe-icons">{(icons.length ? icons : apps).slice(0,3).map(a=><a href={url('/apps/'+a.slug)}>{a.icon && <img src={a.icon} data-app-initial="" alt="" width="54" height="54" />}{displayName(a.name)}</a>)}</div>
   </section>
 </div>

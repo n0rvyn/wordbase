@@ -122,6 +122,8 @@ cd packages/api && pnpm build
 cd packages/web && pnpm build
 ```
 
+Static builds copy Apple-hosted app icons and screenshots into the selected output directory under `/app-art/`. A URL-keyed cache in `packages/web/.app-art-cache/` avoids repeated downloads. The original catalog and import proposals stay unchanged. If an uncached download fails, the build logs a warning and retains the source URL. The page falls back to initials or the visible app name if the image fails to load.
+
 ## REST API
 
 All endpoints at `/api/*`. Auth via `Authorization: Bearer <api-key>`.

@@ -159,7 +159,7 @@ export async function loadHomeData(locale: Locale): Promise<HomeData> {
   }
 
   // ── Apps ────────────────────────────────────────────────────────────────────
-  const { data: appsRaw } = await getApps({ status: 'published' });
+  const { data: appsRaw } = await getApps({ localArt: true, status: 'published' });
   const catalogApps = visibleCatalogApps(appsRaw);
   const apps = en ? await Promise.all(catalogApps.map((a) => localizeApp(a, 'en'))) : catalogApps;
 

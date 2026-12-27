@@ -124,6 +124,7 @@
 :root[data-public] .object-0 { transform: translate(-48px,-25px) rotate(-15deg); z-index: 3; }
 :root[data-public] .object-1 { transform: translate(55px,10px) rotate(12deg); z-index: 2; }
 :root[data-public] .object-2 { transform: translate(-5px,72px) rotate(-5deg); z-index: 1; }
+:root[data-public] span.object-icon { display: grid; place-items: center; background: var(--surface); color: var(--ink); font: 44px var(--font-editorial); }
 :root[data-public] .object-letter { font: 130px/1 var(--font-editorial); padding: 10px 35px; border-radius: 30px; background: #F8F8FF; transform: rotate(-14deg); box-shadow: 8px 15px 0 #363B6329; }
 :root[data-public] .object-letter span { font-size: 42px; }
 :root[data-public] .portal-label { position: relative; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 10px; padding: 32px 26px 28px; background: inherit; margin-top: 25px; }

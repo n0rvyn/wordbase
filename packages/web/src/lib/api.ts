@@ -246,7 +246,11 @@ export interface App {
   lastSyncedAt: number | null;
 }
 
+// Keep the raw API response for nonvisual consumers and OG generation.
+let mirror: ReturnType<typeof import('./app-art').createArtMirror> | undefined;
+
 export async function getApps(params: {
+  localArt?: boolean;
   status?: string;
   page?: number;
   limit?: number;
@@ -256,7 +260,13 @@ export async function getApps(params: {
   if (params.page) searchParams.set('page', String(params.page));
   if (params.limit) searchParams.set('limit', String(params.limit));
   const query = searchParams.toString();
-  return fetchApi(`/api/apps${query ? `?${query}` : ''}`);
+  const result = await fetchApi<PaginatedResponse<App>>(`/api/apps${query ? `?${query}` : ''}`);
+  if (params.localArt && import.meta.env.APP_ART_OUT) {
+    const { createArtMirror } = await import('./app-art');
+    mirror ??= createArtMirror(import.meta.env.APP_ART_OUT, '.app-art-cache');
+    return { ...result, data: await mirror(result.data) };
+  }
+  return result;
 }
 
 export async function getApp(idOrSlug: string): Promise<App | null> {

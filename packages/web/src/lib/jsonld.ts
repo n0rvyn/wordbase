@@ -54,7 +54,7 @@ export function buildSoftwareApplicationLd(app: App, origin: string, opts: { loc
     name: app.name,
     url,
     ...(app.tagline ? { description: app.tagline } : {}),
-    ...(app.icon ? { image: app.icon } : {}),
+    ...(app.icon ? { image: app.icon.startsWith('/app-art/') ? new URL(app.icon, origin).href : app.icon } : {}),
     ...(app.category ? { applicationCategory: app.category } : {}),
     ...(app.platform ? { operatingSystem: app.platform } : {}),
     ...(download ? { downloadUrl: download } : {}),
