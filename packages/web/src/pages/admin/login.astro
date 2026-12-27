@@ -1,4 +1,5 @@
 ---
+import { DARK_SWATCHES } from '../../lib/theme';
 import '../../styles/tokens.css';
 import '../../styles/admin-forms.css';
 import LoginForm from '../../components/admin/LoginForm.tsx';
@@ -12,7 +13,7 @@ import LoginForm from '../../components/admin/LoginForm.tsx';
     <meta name="robots" content="noindex, nofollow" />
     <!-- FOUC-prevention bootstrap: read localStorage['norvyn-v2'] before paint.
          Mirrors BaseLayout/AdminLayout so the login screen honors the stored theme. -->
-    <script is:inline>
+    <script is:inline define:vars={{ DARK_SWATCHES }}>
       (function() {
         var LS = 'norvyn-v2';
         var DEFAULT_THEME = 'light';
@@ -21,6 +22,7 @@ import LoginForm from '../../components/admin/LoginForm.tsx';
           var stored = JSON.parse(localStorage.getItem(LS) || '{}');
           var theme = stored.theme || DEFAULT_THEME;
           var accent = stored.accent || DEFAULT_ACCENT;
+          if (theme === 'dark') accent = DARK_SWATCHES[String(accent).toLowerCase()] || accent;
           document.documentElement.setAttribute('data-theme', theme);
           document.documentElement.style.setProperty('--accent', accent);
         } catch(e) {

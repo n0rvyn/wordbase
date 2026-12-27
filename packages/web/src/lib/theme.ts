@@ -60,6 +60,20 @@ export function resolveAccent(prefs: ThemePrefs, theme: Theme = 'light'): string
   return prefs.accent || (theme === 'dark' ? DARK_DEFAULT_ACCENT : DEFAULT_ACCENT);
 }
 
+// Applied only at paint time. Keep the saved swatch intact for light mode.
+// The inline scripts receive this same table before the first paint.
+export const DARK_SWATCHES: Record<string, string> = {
+  '#3457b6': '#7088FF', // original Indigo
+  '#2c4ee0': '#8CA4FF',
+  '#0e7c66': '#58CDB0',
+  '#3f3f46': '#B4B4BE',
+  '#b4612a': '#EBAB79',
+};
+
+export function displayAccent(accent: string, theme: Theme): string {
+  return theme === 'dark' ? DARK_SWATCHES[String(accent).toLowerCase()] ?? accent : accent;
+}
+
 export interface AccentOption {
   value: string;
   name: string;
