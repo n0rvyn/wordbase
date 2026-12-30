@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { resetNewTables } from './helpers.js';
 import { createPodcast } from '../services/podcast.service.js';
 import {
+  checkFeedOwnership,
   createEpisode,
   listEpisodes,
   getEpisode,
@@ -158,5 +159,38 @@ describe('episode service', () => {
     });
     const updated = await updateEpisode(ep.id, { duration: 743 });
     expect(updated?.duration).toBe(743);
+  });
+});
+
+describe('publication and import invariants', () => {
+  it('dates the first published write and preserves explicit and existing dates', async () => {
+    const show = await createPodcast({ title: 'Dates' });
+    const body = { title: 'First', audioUrl: '/one.mp3' };
+    const first = await createEpisode(show.id, body);
+    expect(first.publishedAt).toBeNull();
+    const live = await updateEpisode(first.id, { status: 'published' });
+    expect(live?.publishedAt).toEqual(expect.any(Number));
+    await updateEpisode(first.id, { status: 'draft' });
+    expect((await updateEpisode(first.id, { status: 'published' }))?.publishedAt).toBe(live?.publishedAt);
+    const original = await createEpisode(show.id, { ...body, title: 'Original', publishedAt: 123 });
+    expect((await updateEpisode(original.id, { status: 'published' }))?.publishedAt).toBe(123);
+    expect((await updateEpisode(original.id, { status: 'published', publishedAt: 0 }))?.publishedAt).toBe(0);
+    const direct = await createEpisode(show.id, { ...body, title: 'Live', status: 'published' });
+    expect(direct.publishedAt).toEqual(expect.any(Number));
+  });
+
+  it('protects the owner of both the feed GUID and the external key', async () => {
+    const a = await createPodcast({ title: 'Owner' });
+    const b = await createPodcast({ title: 'Other' });
+    const data = { externalSource: 'rss', externalId: 'ext', guid: 'g', title: 'One', audioUrl: '/one.mp3' };
+    const { row } = await upsertEpisodeByExternal(a.id, data);
+    await expect(upsertEpisodeByExternal(b.id, { ...data, title: 'Bad' })).rejects.toThrow(/another podcast/);
+    expect(() => checkFeedOwnership(b.id, 'rss', ['unrelated', 'ext'])).toThrow(/another podcast/);
+    expect(() => checkFeedOwnership(undefined, 'other', ['g'])).toThrow(/another podcast/);
+    expect(() => checkFeedOwnership(a.id, 'rss', ['g'])).not.toThrow();
+    expect(await getEpisode(row.id)).toEqual(row);
+    expect((await listEpisodes(b.id)).total).toBe(0);
+    const retry = await upsertEpisodeByExternal(a.id, { ...data, title: 'Edited' });
+    expect(retry).toMatchObject({ created: false, row: { id: row.id, title: 'Edited' } });
   });
 });

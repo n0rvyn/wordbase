@@ -1,6 +1,13 @@
 # Changelog
 
-## v1.14.0 (2026-12-14)
+## v1.14.1 (2026-12-27)
+
+### Bug Fixes
+
+- fix(web): serve app artwork locally and handle unavailable images (d30ae36)
+- fix(theme): keep saved accent colors readable in dark mode (94def57)
+- fix(podcasts): protect episode ownership and sync publication with RSS and static pages (c64e66a)
+- fix(posts): keep taxonomy filters strict and post edits atomic (3dac487)
 
 ### Features
 

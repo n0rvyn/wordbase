@@ -6,7 +6,7 @@ import { localizeApp } from '../../../lib/localize';
 import { buildSoftwareApplicationLd, buildBreadcrumbLd } from '../../../lib/jsonld.js';
 
 export async function getStaticPaths() {
-  const { data: apps } = await getApps({ status: 'published', limit: 10000 });
+  const { data: apps } = await getApps({ localArt: true, status: 'published', limit: 10000 });
   // Localize ONCE for the whole set, not per page: the "more apps" strip needs
   // every other app localized too, and doing it inside the map would issue
   // N×(N-1) rendition requests to render the same N apps.

@@ -23,7 +23,17 @@ export default defineConfig({
     outDir: './dist',
     format: 'file',
   },
-  integrations: [tailwind(), preact()],
+  integrations: [tailwind(), preact(), {
+    name: 'wordbase-app-art',
+    hooks: {
+      'astro:config:setup': ({ command, config, updateConfig }) => {
+        if (command !== 'build') return;
+        updateConfig({ vite: { define: {
+          'import.meta.env.APP_ART_OUT': JSON.stringify(fileURLToPath(config.outDir)),
+        } } });
+      },
+    },
+  }],
   // Read the SINGLE repo-root .env (matches packages/api/src/env.ts) so the
   // client build picks up PUBLIC_SITE_URL regardless of build cwd.
   vite: {

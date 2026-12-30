@@ -1,3 +1,4 @@
+import { ok } from 'node:assert/strict';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { db } from '../db/index.js';
 import { posts, postCategories, postTags } from '../db/schema.js';
@@ -36,6 +37,7 @@ describe('post slug generation — update', () => {
   it('re-saving the same slug is not bumped (self-excluded)', async () => {
     const a = await createPost({ title: '内容', content: 'x' }); // nei-rong
     const updated = await updatePost(a.id, { slug: '内容' });
+    ok(updated);
     expect(updated.slug).toBe('nei-rong');
   });
 
@@ -43,18 +45,21 @@ describe('post slug generation — update', () => {
     const a = await createPost({ title: '内容', content: 'x' }); // nei-rong
     await createPost({ title: '内容', content: 'x' });           // nei-rong-2
     const updated = await updatePost(a.id, { slug: 'nei-rong-2' });
+    ok(updated);
     expect(updated.slug).toBe('nei-rong-2-2');
   });
 
   it('a title-only edit leaves the slug untouched', async () => {
     const a = await createPost({ title: '内容', content: 'x' }); // nei-rong
     const updated = await updatePost(a.id, { title: '新的标题' });
+    ok(updated);
     expect(updated.slug).toBe('nei-rong');
   });
 
   it('an explicit CJK slug on update is normalized to pinyin', async () => {
     const a = await createPost({ title: 'hello', content: 'x' });
     const updated = await updatePost(a.id, { slug: '内容工业' });
+    ok(updated);
     expect(updated.slug).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
     expect(updated.slug).not.toMatch(/[一-鿿]/);
   });

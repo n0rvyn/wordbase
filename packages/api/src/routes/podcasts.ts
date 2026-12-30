@@ -145,11 +145,7 @@ podcastsRouter.get('/:slug/episodes', async (c) => {
 podcastsRouter.get('/:slug/feed.xml', async (c) => {
   const show = await podcastService.getPodcast(c.req.param('slug'));
   if (!show) return c.json({ error: { code: 'NOT_FOUND', message: 'Podcast not found' } }, 404);
-  const { data: episodes } = await episodeService.listEpisodes(show.id, {
-    status: 'published',
-    limit: 200,
-    orderBy: 'publishedAt',
-  });
+  const episodes = await episodeService.listFeedEpisodes(show.id);
 
   // Record the feed poll (best-effort) — podcast clients pulling the feed are the
   // closest proxy for active subscribers. Never let it break feed delivery.
@@ -207,24 +203,35 @@ podcastsRouter.post('/:slug/episodes', authMiddleware, requireScope('podcasts:wr
 
   // Upsert if external fields present, otherwise create
   if (body.externalSource && body.externalId) {
-    const { row, created } = await episodeService.upsertEpisodeByExternal(show.id, body);
-    return c.json(row, created ? 201 : 200);
+    try {
+      const { row, created, affectsSite } = await episodeService.upsertEpisodeByExternal(show.id, body);
+      if (affectsSite) triggerBuild();
+      return c.json(row, created ? 201 : 200);
+    } catch (error) {
+      if (error instanceof episodeService.EpisodeConflictError) {
+        return c.json({ error: { code: 'CONFLICT', message: error.message } }, 409);
+      }
+      throw error;
+    }
   } else {
     const episode = await episodeService.createEpisode(show.id, body);
+    if (episode.status === 'published') triggerBuild();
     return c.json(episode, 201);
   }
 });
 
 podcastsRouter.put('/episodes/:id', authMiddleware, requireScope('podcasts:write'), async (c) => {
   const body = await c.req.json();
-  const episode = await episodeService.updateEpisode(c.req.param('id'), body);
+  const { row: episode, affectsSite } = episodeService.updateEpisodeWithVisibility(c.req.param('id'), body);
   if (!episode) return c.json({ error: { code: 'NOT_FOUND', message: 'Episode not found' } }, 404);
+  if (affectsSite) triggerBuild();
   return c.json(episode);
 });
 
 podcastsRouter.delete('/episodes/:id', authMiddleware, requireScope('podcasts:write'), async (c) => {
   const episode = await episodeService.deleteEpisode(c.req.param('id'));
   if (!episode) return c.json({ error: { code: 'NOT_FOUND', message: 'Episode not found' } }, 404);
+  if (episode.status === 'published') triggerBuild();
   return c.json({ success: true });
 });
 

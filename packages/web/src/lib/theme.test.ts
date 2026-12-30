@@ -5,6 +5,7 @@ import {
   nextTheme,
   resolveTheme,
   resolveAccent,
+  displayAccent,
   DEFAULT_THEME,
   DEFAULT_ACCENT,
   DARK_DEFAULT_ACCENT,
@@ -166,5 +167,26 @@ describe('system appearance', () => {
     expect(resolveAccent({}, 'dark')).toBe(DARK_DEFAULT_ACCENT);
     expect(resolveAccent({}, 'light')).toBe(DEFAULT_ACCENT);
     expect(resolveAccent({ accent: '#3457B6' }, 'dark')).toBe('#3457B6');
+  });
+});
+
+describe('legacy swatches at paint time', () => {
+  function luminance(hex: string) {
+    return [0.2126, 0.7152, 0.0722].reduce((sum, weight, i) => {
+      const c = parseInt(hex.slice(i * 2 + 1, i * 2 + 3), 16) / 255;
+      return sum + weight * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    }, 0);
+  }
+
+  it('keeps all historic swatches readable on both dark backgrounds and unchanged in light mode', () => {
+    for (const color of ['#3457B6', ...ACCENTS.map(a => a.value)]) {
+      const dark = displayAccent(color, 'dark');
+      for (const paper of ['#191c1a', '#0B0B0D']) {
+        expect((luminance(dark) + 0.05) / (luminance(paper) + 0.05)).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(displayAccent(color, 'light')).toBe(color);
+    }
+    expect(displayAccent('#3f3f46', 'dark')).toBe(displayAccent('#3F3F46', 'dark'));
+    expect(displayAccent('#abcdef', 'dark')).toBe('#abcdef');
   });
 });

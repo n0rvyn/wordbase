@@ -48,7 +48,7 @@ const catalog = apps.map((app, index) => ({
     {catalog.map(({ app, index, title, detail, store, links, shot, media, description }) => <article class="studio-card" style={`--app-tint:${/^#[0-9a-f]{6}$/i.test(app.accentColor || '') ? app.accentColor : '#a5b1a4'}`} data-app-card data-app-slug={app.slug} data-catalog-shape={media.length ? (media[0].width && media[0].height && media[0].width >= media[0].height ? "wide" : "portrait") : shot ? (shot.width && shot.height ? (shot.width >= shot.height ? "wide" : "portrait") : app.platform === "iOS" ? "portrait" : "wide") : "wide"} data-has-promos={media.length ? "" : undefined} data-promo-layout={media.some(item => item.width && item.height && item.width >= item.height) ? "wide" : undefined} data-platform={app.platform} data-search={`${app.name} ${app.tagline || ''} ${app.subtitle || ''} ${app.description || ''}`}>
         <div class="studio-copy">
           <div class="studio-identity">
-          <div class="studio-icon">{app.icon ? <img src={app.icon} alt="" width="52" height="52" loading="lazy" /> : <span>{title.charAt(0)}</span>}</div>
+          <div class="studio-icon">{app.icon ? <img src={app.icon} data-app-initial={title.charAt(0)} alt="" width="52" height="52" loading="lazy" /> : <span>{title.charAt(0)}</span>}</div>
           <p class="studio-platform"><span class="studio-platform-desktop">{String(index + 1).padStart(2, '0')} / {app.platform}</span><span class="studio-platform-mobile">{app.platform}{store ? ' · App Store' : ''}</span></p>
           <h2><a href={detail}>{title}</a></h2>
           </div>
@@ -66,7 +66,7 @@ const catalog = apps.map((app, index) => ({
         </div>
         <div class="studio-media">
           {media.length ? <AppPromos items={media} title={title} galleryId={`catalog-${app.id}`} locale={locale} /> : shot ? <button class="studio-shot" type="button" data-expand-image={shot.url} data-title={title} aria-label={en ? `View ${title} screenshot` : `查看 ${title} 截图`}>
-            <img src={shot.url} alt={en ? `${title} screenshot` : `${title} 截图`} width={shot.width ?? undefined} height={shot.height ?? undefined} loading="lazy" />
+            <img src={shot.url} data-app-initial={title.charAt(0)} alt={en ? `${title} screenshot` : `${title} 截图`} width={shot.width ?? undefined} height={shot.height ?? undefined} loading="lazy" />
             <span><T zh="查看截图" en="View screenshot" /> ↗</span>
           </button> : <div class="studio-no-media" aria-hidden="true">{title.charAt(0)}<span>✳</span></div>}
         </div>

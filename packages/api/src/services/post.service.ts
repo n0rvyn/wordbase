@@ -1,4 +1,4 @@
-import { eq, ne, desc, asc, like, and, sql, inArray } from 'drizzle-orm';
+import { eq, ne, desc, like, and, sql, inArray } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
 import { db } from '../db/index.js';
 import { posts, postCategories, postTags, categories, tags } from '../db/schema.js';
@@ -50,24 +50,17 @@ export async function listPosts(
   if (status) conditions.push(eq(posts.status, status));
   if (search) conditions.push(like(posts.title, `%${search}%`));
 
-  let query = db.select().from(posts);
-
   if (category) {
-    const [cat] = await db.select().from(categories).where(eq(categories.slug, category)).limit(1);
-    if (!cat) return { data: [], total: 0, page, limit };
-    const postIds = await db.select({ postId: postCategories.postId }).from(postCategories).where(eq(postCategories.categoryId, cat.id));
-    const ids = postIds.map(p => p.postId);
-    if (ids.length > 0) conditions.push(inArray(posts.id, ids));
-    else return { data: [], total: 0, page, limit };
+    conditions.push(inArray(posts.id, db.select({ id: postCategories.postId })
+      .from(postCategories)
+      .innerJoin(categories, eq(categories.id, postCategories.categoryId))
+      .where(eq(categories.slug, category))));
   }
-
   if (tag) {
-    const [t] = await db.select().from(tags).where(eq(tags.slug, tag)).limit(1);
-    if (!t) return { data: [], total: 0, page, limit };
-    const postIds = await db.select({ postId: postTags.postId }).from(postTags).where(eq(postTags.tagId, t.id));
-    const ids = postIds.map(p => p.postId);
-    if (ids.length > 0) conditions.push(inArray(posts.id, ids));
-    else return { data: [], total: 0, page, limit };
+    conditions.push(inArray(posts.id, db.select({ id: postTags.postId })
+      .from(postTags)
+      .innerJoin(tags, eq(tags.id, postTags.tagId))
+      .where(eq(tags.slug, tag))));
   }
 
   const where = conditions.length > 0 ? and(...conditions) : undefined;
@@ -133,17 +126,11 @@ export async function createPost(data: CreatePostData) {
     }).returning().get();
 
     if (data.categoryIds?.length) {
-      tx.insert(postCategories).values(
-        data.categoryIds.map(categoryId => ({ postId: id, categoryId }))
-      ).run();
+      tx.insert(postCategories).values(data.categoryIds.map(categoryId => ({ postId: id, categoryId }))).run();
     }
-
     if (data.tagIds?.length) {
-      tx.insert(postTags).values(
-        data.tagIds.map(tagId => ({ postId: id, tagId }))
-      ).run();
+      tx.insert(postTags).values(data.tagIds.map(tagId => ({ postId: id, tagId }))).run();
     }
-
     return post;
   });
 }
@@ -159,6 +146,13 @@ export async function updatePost(id: string, data: Partial<Omit<CreatePostData, 
   if (postData.coverImage !== undefined) updateValues.coverImage = postData.coverImage;
   if (postData.status !== undefined) updateValues.status = postData.status;
   if (postData.meta !== undefined) updateValues.meta = postData.meta;
+
+  // Stamp publishedAt the first time a post becomes published, without clobbering
+  // an existing timestamp on later edits (COALESCE keeps the original publish date).
+  if (postData.status === 'published') {
+    updateValues.publishedAt = sql`COALESCE(${posts.publishedAt}, ${now})`;
+  }
+
   return db.transaction((tx) => {
     // Only an explicitly-provided slug changes the URL (title-only edits keep the
     // slug stable). A provided slug is normalized through the same ASCII generator
@@ -169,13 +163,6 @@ export async function updatePost(id: string, data: Partial<Omit<CreatePostData, 
       );
       updateValues.slug = generateSlug(postData.slug, { existing: taken, fallbackId: id });
     }
-
-    // Stamp publishedAt the first time a post becomes published, without clobbering
-    // an existing timestamp on later edits (COALESCE keeps the original publish date).
-    if (postData.status === 'published') {
-      updateValues.publishedAt = sql`COALESCE(${posts.publishedAt}, ${now})`;
-    }
-
     const post = tx.update(posts).set(updateValues).where(eq(posts.id, id)).returning().get();
     if (!post) return null;
 

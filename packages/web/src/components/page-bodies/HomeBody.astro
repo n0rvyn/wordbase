@@ -44,7 +44,7 @@ const artApps = apps.filter(app => app.icon).slice(0, 3);
   <a class="portal portal-objects" href={lhref('/apps')}>
     <div class="portal-top"><span>03 / OBJECTS</span><span>apps ↗</span></div>
     <div class="portal-art object-art" aria-hidden="true">
-      {artApps.length ? artApps.map((app, index) => <img class={`object-icon object-${index}`} src={app.icon!} alt="" width="128" height="128" />) : <span class="object-letter">n<span>✳</span></span>}
+      {artApps.length ? artApps.map((app, index) => <img class={`object-icon object-${index}`} src={app.icon!} data-app-initial={app.name.charAt(0)} alt="" width="128" height="128" />) : <span class="object-letter">n<span>✳</span></span>}
     </div>
     <div class="portal-label"><h2><T zh="小事，做好。" en="Small things, well made." /></h2><p><T zh="独立应用 / 日常工具" en="Independent apps / everyday tools" /></p><span aria-hidden="true">↗</span></div>
   </a>

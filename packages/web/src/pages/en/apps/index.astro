@@ -6,7 +6,7 @@ import { getApps, type App } from '../../../lib/api';
 import { selectFeaturedApp, restApps } from '../../../lib/home';
 import { localizeApp } from '../../../lib/localize';
 
-const { data: allApps } = await getApps({ status: 'published' });
+const { data: allApps } = await getApps({ localArt: true, status: 'published' });
 const apps = visibleCatalogApps(allApps);
 const featuredApp = selectFeaturedApp(apps);
 const orderedRaw: App[] = featuredApp ? [featuredApp, ...restApps(apps, featuredApp)] : [...apps];

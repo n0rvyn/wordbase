@@ -5,6 +5,7 @@ import '../styles/design-study.css';
 import Frame from '@design/Frame.astro';
 import design from '@design/theme.json';
 import { buildWebSiteLd, buildOrganizationLd } from '../lib/jsonld.js';
+import { DARK_SWATCHES } from '../lib/theme';
 import { getSiteIdentity } from '../lib/api';
 import { hreflangAlternates, stripEn, publicPathname } from '../lib/locale';
 import T from '../components/T.astro';
@@ -170,7 +171,7 @@ const ogLocaleAlt = en ? 'zh_CN' : 'en_US';
          three-level guard exactly: stored 'zh'/'en' wins, else falsy
          navigator.language → 'zh' default BEFORE the startsWith('zh') check,
          else prefix test. -->
-    <script is:inline>
+    <script is:inline define:vars={{ DARK_SWATCHES }}>
       (function() {
         var LS = 'norvyn-v2';
         var DEFAULT_THEME = 'system';
@@ -188,6 +189,7 @@ const ogLocaleAlt = en ? 'zh_CN' : 'en_US';
           var preference = stored.theme === 'dark' || stored.theme === 'light' ? stored.theme : DEFAULT_THEME;
           var theme = preference === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : preference;
           var accent = stored.accent || (theme === 'dark' ? '#ff916d' : DEFAULT_ACCENT);
+          if (theme === 'dark') accent = DARK_SWATCHES[String(accent).toLowerCase()] || accent;
           var lang = (stored.lang === 'zh' || stored.lang === 'en') ? stored.lang : (!navigator.language ? 'zh' : (navigator.language.toLowerCase().indexOf('zh') === 0 ? 'zh' : 'en'));
           if (onEn) lang = 'en';
           // Phase 5: en visitor (non-zh UA, no saved language pref) landing on a
@@ -212,6 +214,27 @@ const ogLocaleAlt = en ? 'zh_CN' : 'en_US';
         }
       })();
     </script>
+    {(space === 'home' || space === 'apps') && <script is:inline>
+      // Capture errors even for cached failures and lazy images. Promos and
+      // unrelated content have separate media handling.
+      document.addEventListener('error', function (event) {
+        const img = event.target;
+        if (!(img instanceof HTMLImageElement) || !img.hasAttribute('data-app-initial')) return;
+        const initial = img.dataset.appInitial;
+        if (!initial) { img.remove(); return; }
+        const shot = img.closest('button[data-expand-image], button[data-app-media]');
+        const fallback = document.createElement('span');
+        fallback.textContent = initial;
+        fallback.setAttribute('aria-hidden', 'true');
+        if (shot) {
+          fallback.className = 'studio-no-media';
+          shot.replaceWith(fallback);
+        } else {
+          if (img.classList.contains('object-icon')) fallback.className = img.className;
+          img.replaceWith(fallback);
+        }
+      }, true);
+    </script>}
   </head>
   <body data-api-url={apiUrl} data-space={space}>
     <a class="skip-link" href="#main"><T zh="跳到内容" en="Skip to content" /></a>
@@ -307,6 +330,7 @@ const ogLocaleAlt = en ? 'zh_CN' : 'en_US';
         resolveTheme,
         type ThemePreference,
         resolveAccent,
+        displayAccent,
       } from '../lib/theme';
       import {
         applyAttrI18n,
@@ -369,7 +393,7 @@ const ogLocaleAlt = en ? 'zh_CN' : 'en_US';
       let appearancePrefs = (() => { try { return readPrefs(localStorage.getItem(THEME_LS_KEY)); } catch { return {}; } })();
       function updateAppearance() {
         const theme = resolveTheme(appearancePrefs, systemTheme.matches);
-        applyToDom(theme, resolveAccent(appearancePrefs, theme));
+        applyToDom(theme, displayAccent(resolveAccent(appearancePrefs, theme), theme));
         if (selector) selector.value = themePreference(appearancePrefs);
       }
       selector?.addEventListener('change', () => {

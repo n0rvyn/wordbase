@@ -122,13 +122,15 @@ cd packages/api && pnpm build
 cd packages/web && pnpm build
 ```
 
+Static builds copy Apple-hosted app icons and screenshots into the selected output directory under `/app-art/`. A URL-keyed cache in `packages/web/.app-art-cache/` avoids repeated downloads. The original catalog and import proposals stay unchanged. If an uncached download fails, the build logs a warning and retains the source URL. The page falls back to initials or the visible app name if the image fails to load.
+
 ## REST API
 
 All endpoints at `/api/*`. Auth via `Authorization: Bearer <api-key>`.
 
 | Endpoint | Method | Auth | Description |
 |----------|--------|------|-------------|
-| `/api/posts` | GET | No | List posts (filter: status, category, tag, search) |
+| `/api/posts` | GET | No | List posts (status, category, tag, search). Unknown term slugs return an empty list. |
 | `/api/posts/:slug` | GET | No | Get post by ID or slug |
 | `/api/posts` | POST | Yes | Create post |
 | `/api/posts/:id` | PUT | Yes | Update post |
@@ -264,11 +266,11 @@ Mint a key with `pnpm --filter api cli key:create <name>` (printed once). The se
 | `podcast_list_episodes` | List episodes for a show |
 | `podcast_get_episode` | Get an episode by id |
 | `podcast_create_episode` | Create an episode |
-| `podcast_update_episode` | Update an episode |
+| `podcast_update_episode` | Update an episode. First publication fills a missing date. Changes to or from published refresh the site. |
 | `podcast_upload_audio_from_url` | Fetch episode audio server-side from a URL and store it (no base64 payload) |
 | `podcast_publish_episode` | Publish an episode (triggers a rebuild) |
 | `podcast_delete_episode` | Delete an episode (rebuilds only if previously published) |
-| `podcast_import_feed` | Import episodes from an external RSS feed |
+| `podcast_import_feed` | Import episodes from an external RSS feed. A GUID or external key owned by a different show blocks the import. |
 | `podcast_analytics` | Podcast download/subscriber analytics |
 | `podcast_get_feedback` | Read listener feedback for an episode |
 

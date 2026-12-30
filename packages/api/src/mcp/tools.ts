@@ -1382,7 +1382,7 @@ export function registerTools(realServer: any, permissions: string[] = ['*']) {
 
   server.tool(
     'podcast_create_episode',
-    'Create or update a podcast episode. Only idempotent when both externalSource and externalId are given — that combination upserts by external id and is safe for automated re-delivery. Without them, every call creates a new episode.',
+    'Create or update a podcast episode. Only idempotent when both externalSource and externalId are given — that combination updates only within its original show. Another show receives a conflict. Without them, every call creates a new episode.',
     {
       podcastId: { type: 'string', required: true, description: 'Podcast show ID' },
       title: { type: 'string', required: true, description: 'Episode title' },
@@ -1425,12 +1425,13 @@ export function registerTools(realServer: any, permissions: string[] = ['*']) {
         slug: args.slug as string | undefined,
       };
       if (data.externalSource && data.externalId) {
-        const result = await episodeService.upsertEpisodeByExternal(podcastId, {
+        const { row, created, affectsSite } = await episodeService.upsertEpisodeByExternal(podcastId, {
           ...data,
           externalSource: data.externalSource,
           externalId: data.externalId,
         });
-        return { content: [{ type: 'text' as const, text: JSON.stringify(result) }] };
+        if (affectsSite) buildService.triggerBuild();
+        return { content: [{ type: 'text' as const, text: JSON.stringify({ row, created }) }] };
       }
       const episode = await episodeService.createEpisode(podcastId, data);
       return { content: [{ type: 'text' as const, text: JSON.stringify(episode) }] };
@@ -1529,7 +1530,7 @@ export function registerTools(realServer: any, permissions: string[] = ['*']) {
 
   server.tool(
     'podcast_update_episode',
-    'Update a podcast episode (title/summary/show notes/transcript/episode number/type/publishedAt/etc.). Rebuilds the site when the episode is published.',
+    'Update a podcast episode (title/summary/show notes/transcript/episode number/type/publishedAt/etc.). Rebuilds the site if the episode was or is published. First publication sets a missing date.',
     {
       id: { type: 'string', required: true, description: 'Episode ID' },
       title: { type: 'string', description: 'Episode title' },
@@ -1546,8 +1547,7 @@ export function registerTools(realServer: any, permissions: string[] = ['*']) {
       status: { type: 'string', enum: ['draft', 'published'], description: 'Status: draft or published' },
     },
     async (args: Record<string, unknown>) => {
-      const before = await episodeService.getEpisode(args.id as string);
-      const episode = await episodeService.updateEpisode(args.id as string, {
+      const { row: episode, affectsSite } = episodeService.updateEpisodeWithVisibility(args.id as string, {
         title: args.title as string | undefined,
         summary: args.summary as string | undefined,
         showNotes: args.showNotes as string | undefined,
@@ -1562,9 +1562,7 @@ export function registerTools(realServer: any, permissions: string[] = ['*']) {
         status: args.status as string | undefined,
       });
       if (!episode) return { content: [{ type: 'text' as const, text: 'Episode not found' }], isError: true };
-      // Rebuild whenever the change touches the public feed/site: the episode is
-      // (still) published, OR it was published and is now moving back to draft.
-      if (episode.status === 'published' || before?.status === 'published') buildService.triggerBuild();
+      if (affectsSite) buildService.triggerBuild();
       return { content: [{ type: 'text' as const, text: JSON.stringify(episode) }] };
     },
     {
@@ -1575,7 +1573,7 @@ export function registerTools(realServer: any, permissions: string[] = ['*']) {
 
   server.tool(
     'podcast_import_feed',
-    'Import an external podcast RSS feed (e.g. Anchor/Spotify): upserts every episode (idempotent by guid), keeping the original audio URLs and publish dates. Episodes import as draft unless status=published. When importing into an EXISTING show, the show\'s own metadata (title/cover/owner/etc.) is left untouched unless syncShow=true.',
+    'Import an external podcast RSS feed (e.g. Anchor/Spotify): upserts every episode (idempotent by guid), keeping the original audio URLs and publish dates. Episodes import as draft unless status=published. An episode owned by another show blocks the import. When importing into an EXISTING show, the show\'s own metadata (title/cover/owner/etc.) is left untouched unless syncShow=true.',
     {
       feedUrl: { type: 'string', required: true, description: 'URL of the external RSS feed' },
       podcastId: { type: 'string', description: 'Target show ID to import into; if omitted, a new show is created from the feed' },
@@ -1609,6 +1607,9 @@ export function registerTools(realServer: any, permissions: string[] = ['*']) {
         const target = await podcastService.getPodcast(podcastId);
         if (!target) return { content: [{ type: 'text' as const, text: 'Target podcast not found' }], isError: true };
         podcastId = target.id;
+      }
+      episodeService.checkFeedOwnership(podcastId, externalSource, episodes.map(ep => ep.guid));
+      if (podcastId) {
         if (syncShow) await podcastService.updatePodcast(podcastId, { ...show });
       } else {
         const created = await podcastService.createPodcast({ ...show, title: show.title || 'Imported Podcast' });
@@ -1617,18 +1618,22 @@ export function registerTools(realServer: any, permissions: string[] = ['*']) {
 
       let createdCount = 0;
       let updatedCount = 0;
-      for (const ep of episodes) {
-        const { created } = await episodeService.upsertEpisodeByExternal(podcastId, {
-          ...ep,
-          guid: ep.guid,
-          externalSource,
-          externalId: ep.guid,
-          status,
-        });
-        created ? createdCount++ : updatedCount++;
+      let needsBuild = status === 'published';
+      try {
+        for (const ep of episodes) {
+          const { created, affectsSite } = await episodeService.upsertEpisodeByExternal(podcastId, {
+            ...ep,
+            externalSource,
+            externalId: ep.guid,
+            status,
+          });
+          if (affectsSite) needsBuild = true;
+          created ? createdCount++ : updatedCount++;
+        }
+      } finally {
+        // Earlier rows have already committed even if a later item fails.
+        if (needsBuild) buildService.triggerBuild();
       }
-
-      if (status === 'published') buildService.triggerBuild();
       return {
         content: [{ type: 'text' as const, text: JSON.stringify({ showId: podcastId, created: createdCount, updated: updatedCount, total: episodes.length }) }],
       };

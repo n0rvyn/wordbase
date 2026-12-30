@@ -5,7 +5,7 @@ import { getApps, stripMarkdown, type App } from '../../lib/api';
 import { buildSoftwareApplicationLd, buildBreadcrumbLd } from '../../lib/jsonld.js';
 
 export async function getStaticPaths() {
-  const { data: apps } = await getApps({ status: 'published', limit: 10000 });
+  const { data: apps } = await getApps({ localArt: true, status: 'published', limit: 10000 });
   return apps.map((app: App) => ({
     params: { slug: app.slug },
     props: {
